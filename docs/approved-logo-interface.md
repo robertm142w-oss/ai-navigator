@@ -1,0 +1,3 @@
+# Approved interface direction
+
+Use the original tattoo emblem, upright at the exact center of a separately tiltable and rotatable navigation star. Default star perspective: top farther away, bottom nearer. Preserve original artwork and existing gestures; allow independent movement and saved viewing angles. Center the combined logo on the home screen with surrounding functions. Use a uniform dark background and transparent logo assets, subtle lighting and minimal borders. Prefer lightweight rendering and reduced-motion support. Keep cosmetic changes separate from AI-core critical work, with zero new spending. This document records design approval, not implementation or testing.
