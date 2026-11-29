@@ -185,6 +185,13 @@
             if(today.test(q)||m){const d=new Date(now.getTime());if(m)d.setDate(d.getDate()+((m[1]||m[2]||m[3])==='tomorrow'?1:-1));return d.toLocaleDateString(undefined,{weekday:'long',year:'numeric',month:'long',day:'numeric'});}
             return null;
         }
+        function isLocationQuestion(prompt) {
+            return /^(?:where am i(?: right now| now)?|what(?: is|'s) my (?:current )?location|(?:show|find|tell me) my (?:current )?location|what are my (?:gps )?coordinates|my location)$/i.test(prompt.trim().replace(/[?!.]+$/,''));
+        }
+        async function localPosition() {
+            if(!navigator.geolocation)throw Error('Device location unavailable.');
+            return new Promise((resolve,reject)=>navigator.geolocation.getCurrentPosition(resolve,reject,{enableHighAccuracy:true,timeout:15000,maximumAge:0}));
+        }
         async function sendMessage() {
             const prompt = document.getElementById('aiPrompt').value.trim();
             const output = document.getElementById('response');
@@ -192,6 +199,20 @@
             const aiStatus = document.getElementById('aiStatus');
             if (button.disabled) return;
             if (!prompt) { aiStatus.textContent = 'Enter a question in the AI prompt box first.'; return; }
+            if (isLocationQuestion(prompt)) {
+                button.disabled = true;
+                aiStatus.textContent = 'Requesting device location…';
+                try {
+                    const p = await localPosition();
+                    const c = p.coords;
+                    output.textContent = 'Latitude: '+c.latitude.toFixed(5)+'\nLongitude: '+c.longitude.toFixed(5)+'\nEstimated accuracy: '+Math.round(c.accuracy)+' meters';
+                    aiStatus.textContent = 'Device location — AI model not loaded.';
+                } catch(e) {
+                    output.textContent = 'Location unavailable: '+String(e?.message || 'Check location permissions and try again.');
+                    aiStatus.textContent = 'Location request unsuccessful.';
+                } finally { button.disabled = false; }
+                return;
+            }
             const dateTime = localDateTime(prompt);
             if (dateTime !== null) { output.textContent = dateTime; aiStatus.textContent = 'Device clock — AI model not loaded.'; return; }
             const calculated = localMath(prompt);
