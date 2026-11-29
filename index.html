@@ -162,6 +162,20 @@
             });
         }
 
+        function localMath(prompt) {
+            const words={zero:0,one:1,two:2,three:3,four:4,five:5,six:6,seven:7,eight:8,nine:9,ten:10,eleven:11,twelve:12,thirteen:13,fourteen:14,fifteen:15,sixteen:16,seventeen:17,eighteen:18,nineteen:19,twenty:20};
+            let q=prompt.toLowerCase().trim().replace(/[?!.]+$/,'').replace(/^(?:what is|what's|calculate|compute|solve)\s+/,'').replace(/\b(?:equals|equal to)\s*$/,'').trim();
+            q=q.replace(/\b[a-z]+\b/g,w=>Object.prototype.hasOwnProperty.call(words,w)?String(words[w]):w);
+            q=q.replace(/\bmultiplied by\b|\btimes\b|×/g,'*').replace(/\bdivided by\b|\bover\b|÷/g,'/').replace(/\bplus\b/g,'+').replace(/\bminus\b/g,'-').replace(/\bpercent of\b|%\s*of\b/g,'/100*').replace(/(\d)\s*x\s*(?=\d)/g,'$1*').replace(/\s+/g,'');
+            if(q.length>160||!/[+\-*/]/.test(q)||!/^[0-9.+*/()-]+$/.test(q))return null;
+            const tokens=q.match(/\d+(?:\.\d*)?|\.\d+|[()+*/-]/g)||[];
+            if(tokens.join('')!==q)return null;
+            let i=0;
+            function atom(){const t=tokens[i++];if(t==='+'||t==='-')return (t==='-'?-1:1)*atom();if(t==='('){const v=expr();if(tokens[i++]!==')')throw Error('Missing parenthesis');return v;}if(t===undefined||!/^(?:\d+(?:\.\d*)?|\.\d+)$/.test(t))throw Error('Invalid number');return Number(t);}
+            function term(){let v=atom();while(tokens[i]==='*'||tokens[i]==='/'){const op=tokens[i++],n=atom();v=op==='*'?v*n:v/n;}return v;}
+            function expr(){let v=term();while(tokens[i]==='+'||tokens[i]==='-'){const op=tokens[i++],n=term();v=op==='+'?v+n:v-n;}return v;}
+            try{const v=expr();if(i!==tokens.length)return null;return Number.isFinite(v)?String(Number(v.toPrecision(15))):'Undefined or outside calculation range.';}catch{return null;}
+        }
         async function sendMessage() {
             const prompt = document.getElementById('aiPrompt').value.trim();
             const output = document.getElementById('response');
@@ -169,6 +183,8 @@
             const aiStatus = document.getElementById('aiStatus');
             if (button.disabled) return;
             if (!prompt) { aiStatus.textContent = 'Enter a question in the AI prompt box first.'; return; }
+            const calculated = localMath(prompt);
+            if (calculated !== null) { output.textContent = calculated; aiStatus.textContent = 'Calculated offline — AI model not loaded.'; return; }
             aiStatus.textContent = 'AI working — GPS and compass not required.';
             button.disabled = true;
             try {
