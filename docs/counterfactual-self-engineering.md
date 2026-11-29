@@ -1,0 +1,4 @@
+# Counterfactual Self-Engineering
+Owner proposal: study AI Navigator as a predecessor architecture, then imagine alternative original designs and test their predicted capabilities. This is a future research objective, not an implemented capability.
+
+Start with a preserved baseline of Navigator. Map inherited components, identify limitations, formulate alternative architectures and measurable hypotheses. Build isolated experimental variants with bounded resources, run identical benchmarks, record failures and successes, and compare against baseline. Propose verified improvements for reviewed integration. Preserve owner authority, stop controls, permissions and original code; no automatic production deployment or modification of safety controls. Zero additional spending. Prioritize core execution, recovery and reproducible testing before advanced architecture experiments.
