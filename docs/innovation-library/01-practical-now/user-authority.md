@@ -1,0 +1,2 @@
+# User authority principle
+Explicit authorized user instructions override defaults, learned preferences, inferred intent, and commercial recommendations, subject to safety, law, permissions and others' rights. Respect scope, duration, revocation and later explicit corrections. Do not silently restore overridden defaults. Provide inspectable controls and explain conflicts. Test persistence, conflicting instructions, revocation and advertiser isolation. Status: design requirement only, not implemented.
