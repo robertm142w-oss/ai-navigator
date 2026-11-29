@@ -176,6 +176,15 @@
             function expr(){let v=term();while(tokens[i]==='+'||tokens[i]==='-'){const op=tokens[i++],n=term();v=op==='+'?v+n:v-n;}return v;}
             try{const v=expr();if(i!==tokens.length)return null;return Number.isFinite(v)?String(Number(v.toPrecision(15))):'Undefined or outside calculation range.';}catch{return null;}
         }
+        function localDateTime(prompt, now = new Date()) {
+            const q=prompt.toLowerCase().trim().replace(/[?!.]+$/,'').replace(/’/g,"'").replace(/\s+/g,' ');
+            if(/^(?:what time is it(?: now)?|what(?: is|'s) the (?:current )?time|current time|tell me the time)$/.test(q))return now.toLocaleTimeString(undefined,{hour:'numeric',minute:'2-digit'});
+            const today=/^(?:what(?: is|'s) (?:today|today's date|the date(?: today)?|the current date)|what day is it(?: today)?|what day is today|today's date|current date|what(?: is|'s) today(?:'s day)?)$/;
+            const relative=/^(?:what day is (tomorrow|yesterday)|what(?: is|'s) (tomorrow|yesterday)(?:'s date)?|what is the date (tomorrow|yesterday))$/;
+            const m=q.match(relative);
+            if(today.test(q)||m){const d=new Date(now.getTime());if(m)d.setDate(d.getDate()+((m[1]||m[2]||m[3])==='tomorrow'?1:-1));return d.toLocaleDateString(undefined,{weekday:'long',year:'numeric',month:'long',day:'numeric'});}
+            return null;
+        }
         async function sendMessage() {
             const prompt = document.getElementById('aiPrompt').value.trim();
             const output = document.getElementById('response');
@@ -183,6 +192,8 @@
             const aiStatus = document.getElementById('aiStatus');
             if (button.disabled) return;
             if (!prompt) { aiStatus.textContent = 'Enter a question in the AI prompt box first.'; return; }
+            const dateTime = localDateTime(prompt);
+            if (dateTime !== null) { output.textContent = dateTime; aiStatus.textContent = 'Device clock — AI model not loaded.'; return; }
             const calculated = localMath(prompt);
             if (calculated !== null) { output.textContent = calculated; aiStatus.textContent = 'Calculated offline — AI model not loaded.'; return; }
             aiStatus.textContent = 'AI working — GPS and compass not required.';
