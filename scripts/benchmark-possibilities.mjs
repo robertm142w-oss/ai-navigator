@@ -19,7 +19,7 @@ export async function exploreAndCheck(question, generate) {
     }
 
     const answer = await generate([
-        {role: 'system', content: 'This is your final check. Review the strongest possibilities once more, including any counterexample or contradiction. Then answer concisely. If there is no unique answer, explain why. Ask for clarification if a missing detail changes the answer.'},
+        {role: 'system', content: 'This is your final check. Review the strongest possibilities once more, including any counterexample or contradiction. State your answer, then briefly explain the definition, evidence, or counterexample that supports it. Name any assumption that changes the conclusion. If there is no unique answer, explain why. Ask for clarification if a missing detail changes the answer.'},
         {role: 'user', content: JSON.stringify({question, earlierNotes: possibilities})}
     ], 128);
 
