@@ -2,7 +2,7 @@ import {createRequire} from 'node:module';
 import {resolve} from 'node:path';
 import {pathToFileURL} from 'node:url';
 
-const tokensPerPass = 500;
+const tokenBudgets = [500, 1000, 1500];
 
 export const questions = [
     'What shape is flat?',
@@ -11,7 +11,7 @@ export const questions = [
     'Can a square have exactly three sides in ordinary plane geometry?'
 ];
 
-export async function exploreAndCheck(question, generate) {
+export async function exploreAndCheck(question, generate, tokensPerPass) {
     const possibilities = [];
     for (let pass = 0; pass < 2; pass++) {
         possibilities.push(await generate([
@@ -26,6 +26,22 @@ export async function exploreAndCheck(question, generate) {
     ], tokensPerPass);
 
     return {question, possibilities, answer};
+}
+
+export async function* benchmarkBudgets(generate) {
+    for (const tokensPerPass of tokenBudgets) {
+        for (const question of questions) {
+            const start = performance.now();
+            const baseline = await generate([{role: 'user', content: question}], tokensPerPass);
+            const boundedStart = performance.now();
+            const result = await exploreAndCheck(question, generate, tokensPerPass);
+            yield {
+                ...result, tokensPerPass, baseline,
+                baselineMs: Math.round(boundedStart - start),
+                boundedMs: Math.round(performance.now() - boundedStart)
+            };
+        }
+    }
 }
 
 async function main() {
@@ -47,16 +63,8 @@ async function main() {
         if (!reply) throw new Error('Model returned an empty response.');
         return reply;
     };
-    for (const question of questions) {
-        const start = performance.now();
-        const baseline = await generate([{role: 'user', content: question}], tokensPerPass);
-        const boundedStart = performance.now();
-        const result = await exploreAndCheck(question, generate);
-        console.log(JSON.stringify({
-            ...result, baseline,
-            baselineMs: Math.round(boundedStart - start),
-            boundedMs: Math.round(performance.now() - boundedStart)
-        }));
+    for await (const result of benchmarkBudgets(generate)) {
+        console.log(JSON.stringify(result));
     }
 }
 
