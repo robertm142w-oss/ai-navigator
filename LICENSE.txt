@@ -1,0 +1,39 @@
+PROPRIETARY SOFTWARE LICENSE AND OWNERSHIP AGREEMENT
+Copyright (c) 2026 Robert Leroy Madrid. All rights reserved.
+Version 1.0 | Effective December 1, 2026
+
+1. OWNERSHIP AND SCOPE
+This license applies to original proprietary materials lawfully owned by Robert Leroy Madrid in The Word - Life Navigation (AI Navigator), Home Together, and other projects expressly designated by the owner. The owner retains final authority over development, licensing, distribution, commercialization, deployment and future direction.
+
+2. PERMITTED USE
+Authorized users may install and operate officially distributed versions for their intended purposes, subject to the owner's applicable conditions. Access to software or source code does not transfer ownership or grant additional rights.
+
+3. PROHIBITED ACTIVITIES
+Except as expressly authorized in writing by the owner or permitted by applicable law, no person, organization or automated system may copy, reproduce, redistribute, modify, clone, create derivative works from, sell, sublicense, commercially exploit, or incorporate proprietary materials into other products; reverse engineer, decompile or disassemble proprietary components; remove ownership notices; misrepresent ownership; use proprietary code or confidential records for AI training; or disclose confidential materials, credentials or signing keys.
+
+4. AUTHORIZED DEVELOPERS AND AI SYSTEMS
+Access and modification are limited to the scope authorized by the owner. Authorization does not confer ownership, redistribution or sublicensing rights. Ownership of contributions is governed by applicable law, service terms and written intellectual property assignments.
+
+5. OWNER CONTROL
+The owner retains final authority over development, deployment, access permissions, security, licensing, expenditures, releases, updates, credentials and delegated AI capabilities. No developer or automated system may override the owner's authorization requirements.
+
+6. PRIVATE SIGNING KEYS
+Private signing keys remain under the owner's exclusive custody. Explicit owner authorization is required for use. Unauthorized copying, disclosure, transfer, replacement or use is prohibited.
+
+7. THIRD-PARTY COMPONENTS
+Third-party software, libraries, models and materials retain their respective licenses. Nothing here restricts rights independently granted under those licenses or supersedes existing valid grants or binding platform terms.
+
+8. RESERVATION OF RIGHTS
+All rights not expressly granted are reserved. Public visibility or possession of files does not independently grant additional rights, except as required by law or binding platform terms.
+
+9. TERMINATION AND ENFORCEMENT
+Permissions may be terminated for material violations, subject to applicable law and binding agreements. The owner reserves available legal remedies for infringement, misappropriation and unauthorized disclosure.
+
+10. DISCLAIMER
+Unless required by law or agreed in writing, the software is provided AS IS, without warranties of any kind.
+
+11. GOVERNING LAW
+Applicable United States federal law and Oregon law govern, subject to mandatory legal protections and jurisdictional requirements.
+
+Owner and rights holder: Robert Leroy Madrid
+License classification: Proprietary - All Rights Reserved
