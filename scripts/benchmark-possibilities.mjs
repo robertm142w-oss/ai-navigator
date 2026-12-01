@@ -6,6 +6,9 @@ const tokenBudgets = [500, 1000, 1500];
 
 export const questions = [
     'What shape is flat?',
+    'Someone says, “Oh, look at that circle. Why is it flat?” Which shape do they mean, and why is it flat?',
+    'Someone says, “Look at the circle and the triangle. Why is it flat?” Which shape do they mean?',
+    'Someone says, “Look at the circle and the triangle. Why is the triangle flat?” Which shape do they mean, and why is it flat?',
     'What is the only flat shape?',
     'What flat polygon has exactly three sides?',
     'Can a square have exactly three sides in ordinary plane geometry?'
@@ -15,7 +18,7 @@ export async function exploreAndCheck(question, generate, tokensPerPass) {
     const possibilities = [];
     for (let pass = 0; pass < 2; pass++) {
         possibilities.push(await generate([
-            {role: 'system', content: 'Explore plausible interpretations and examples. Look for a counterexample or contradiction. Treat earlier notes as hypotheses to check. For each avenue you can rule out, name the avenue, the specific evidence or contradiction that rules it out, and the assumptions under which the reason holds. Keep avenues that merely lack evidence separate.'},
+            {role: 'system', content: 'Explore plausible interpretations and examples. Use the surrounding words to resolve references when they identify a specific possibility. If multiple references still fit, identify the missing clue. Look for a counterexample or contradiction. Treat earlier notes as hypotheses to check. For each avenue you can rule out, name the avenue, the specific evidence or contradiction that rules it out, and the assumptions under which the reason holds. Keep avenues that merely lack evidence separate.'},
             {role: 'user', content: JSON.stringify({question, earlierNotes: possibilities})}
         ], tokensPerPass));
     }
