@@ -2,6 +2,8 @@ import {createRequire} from 'node:module';
 import {resolve} from 'node:path';
 import {pathToFileURL} from 'node:url';
 
+const tokensPerPass = 500;
+
 export const questions = [
     'What shape is flat?',
     'What is the only flat shape?',
@@ -15,13 +17,13 @@ export async function exploreAndCheck(question, generate) {
         possibilities.push(await generate([
             {role: 'system', content: 'Explore plausible interpretations and examples. Look for a counterexample or contradiction. Treat earlier notes as hypotheses to check.'},
             {role: 'user', content: JSON.stringify({question, earlierNotes: possibilities})}
-        ], 96));
+        ], tokensPerPass));
     }
 
     const answer = await generate([
         {role: 'system', content: 'This is your final check. Review the strongest possibilities once more, including any counterexample or contradiction. State your answer, then briefly explain the definition, evidence, or counterexample that supports it. Name any assumption that changes the conclusion. If there is no unique answer, explain why using examples or the missing condition. Say that an answer is impossible only if you can show a contradiction or equivalent proof. If the reviewed evidence is insufficient, state that this trial ended at its exploration limit, identify what is still missing, and give the next useful question or check. Running out of attempts is not evidence that there is no answer.'},
         {role: 'user', content: JSON.stringify({question, earlierNotes: possibilities})}
-    ], 128);
+    ], tokensPerPass);
 
     return {question, possibilities, answer};
 }
@@ -47,7 +49,7 @@ async function main() {
     };
     for (const question of questions) {
         const start = performance.now();
-        const baseline = await generate([{role: 'user', content: question}], 128);
+        const baseline = await generate([{role: 'user', content: question}], tokensPerPass);
         const boundedStart = performance.now();
         const result = await exploreAndCheck(question, generate);
         console.log(JSON.stringify({
