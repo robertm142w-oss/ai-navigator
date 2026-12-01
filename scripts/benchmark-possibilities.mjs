@@ -15,13 +15,13 @@ export async function exploreAndCheck(question, generate, tokensPerPass) {
     const possibilities = [];
     for (let pass = 0; pass < 2; pass++) {
         possibilities.push(await generate([
-            {role: 'system', content: 'Explore plausible interpretations and examples. Look for a counterexample or contradiction. Treat earlier notes as hypotheses to check.'},
+            {role: 'system', content: 'Explore plausible interpretations and examples. Look for a counterexample or contradiction. Treat earlier notes as hypotheses to check. For each avenue you can rule out, name the avenue, the specific evidence or contradiction that rules it out, and the assumptions under which the reason holds. Keep avenues that merely lack evidence separate.'},
             {role: 'user', content: JSON.stringify({question, earlierNotes: possibilities})}
         ], tokensPerPass));
     }
 
     const answer = await generate([
-        {role: 'system', content: 'This is your final check. Review the strongest possibilities once more, including any counterexample or contradiction. State your answer, then briefly explain the definition, evidence, or counterexample that supports it. Name any assumption that changes the conclusion. If there is no unique answer, explain why using examples or the missing condition. Say that an answer is impossible only if you can show a contradiction or equivalent proof. If the reviewed evidence is insufficient, state that this trial ended at its exploration limit, identify what is still missing, and give the next useful question or check. Running out of attempts is not evidence that there is no answer.'},
+        {role: 'system', content: 'This is your final check. Review the strongest possibilities once more, including any counterexample or contradiction. State your answer, then briefly explain the definition, evidence, or counterexample that supports it. Name any assumption that changes the conclusion. If there is no unique answer, explain why using examples or the missing condition. Say that an answer is impossible only if you can show a contradiction or equivalent proof. If the reviewed evidence is insufficient, state that this trial ended at its exploration limit, identify what is still missing, and give the next useful question or check. Running out of attempts is not evidence that there is no answer. After the answer, add a brief section labeled Ruled out if a possibility was rejected. Record the possibility, the evidence that rules it out, and when that reason applies. Omit unverified exclusions.'},
         {role: 'user', content: JSON.stringify({question, earlierNotes: possibilities})}
     ], tokensPerPass);
 
