@@ -1,0 +1,61 @@
+import {createRequire} from 'node:module';
+import {resolve} from 'node:path';
+import {pathToFileURL} from 'node:url';
+
+export const questions = [
+    'What shape is flat?',
+    'What is the only flat shape?',
+    'What flat polygon has exactly three sides?',
+    'Can a square have exactly three sides in ordinary plane geometry?'
+];
+
+export async function exploreAndCheck(question, generate) {
+    const possibilities = [];
+    for (let pass = 0; pass < 2; pass++) {
+        possibilities.push(await generate([
+            {role: 'system', content: 'Explore plausible interpretations and examples. Look for a counterexample or contradiction. Treat earlier notes as hypotheses to check.'},
+            {role: 'user', content: JSON.stringify({question, earlierNotes: possibilities})}
+        ], 96));
+    }
+
+    const answer = await generate([
+        {role: 'system', content: 'This is your final check. Review the strongest possibilities once more, including any counterexample or contradiction. Then answer concisely. If there is no unique answer, explain why. Ask for clarification if a missing detail changes the answer.'},
+        {role: 'user', content: JSON.stringify({question, earlierNotes: possibilities})}
+    ], 128);
+
+    return {question, possibilities, answer};
+}
+
+async function main() {
+    const [dependencyDir, modelDir, modelId = 'onnx-community/Qwen2.5-0.5B-Instruct', dtype = 'q4'] = process.argv.slice(2);
+    if (!dependencyDir || !modelDir) {
+        console.error('Usage: node scripts/benchmark-possibilities.mjs <Transformers.js project> <local model root> [model id] [dtype]');
+        process.exitCode = 2;
+        return;
+    }
+    const require = createRequire(resolve(dependencyDir, 'package.json'));
+    const {env, pipeline} = require('@huggingface/transformers');
+    env.allowLocalModels = true;
+    env.allowRemoteModels = false;
+    env.localModelPath = resolve(modelDir) + '/';
+    const model = await pipeline('text-generation', modelId, {device: 'cpu', dtype});
+    const generate = async (messages, tokens) => {
+        const [result] = await model(messages, {do_sample: false, max_new_tokens: tokens});
+        const reply = result.generated_text.at(-1)?.content?.trim();
+        if (!reply) throw new Error('Model returned an empty response.');
+        return reply;
+    };
+    for (const question of questions) {
+        const start = performance.now();
+        const baseline = await generate([{role: 'user', content: question}], 128);
+        const boundedStart = performance.now();
+        const result = await exploreAndCheck(question, generate);
+        console.log(JSON.stringify({
+            ...result, baseline,
+            baselineMs: Math.round(boundedStart - start),
+            boundedMs: Math.round(performance.now() - boundedStart)
+        }));
+    }
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) await main();
