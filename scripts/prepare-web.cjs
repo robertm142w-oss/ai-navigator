@@ -9,4 +9,5 @@ for (const marker of ['id="aiPrompt"','id="teamMode"','id="clearMemory"']) {
 const target = path.join(root, 'www');
 fs.mkdirSync(target, {recursive:true});
 fs.copyFileSync(source,path.join(target,'index.html'));
-console.log('Prepared www/index.html for Android packaging');
+fs.copyFileSync(path.join(root, 'word-analytics.js'), path.join(target, 'word-analytics.js'));
+console.log('Prepared web assets for Android packaging');
