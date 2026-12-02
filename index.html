@@ -3,6 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <script src="word-analytics.js"></script>
     <title>AI Navigator v0.3.2 — worker preview</title>
     <style>
         body { background: #101820; color: white; font-family: sans-serif; text-align: center; margin: 0; padding: 20px; overflow-x: hidden; }
@@ -25,8 +26,8 @@
         </div>
     </div>
     <div class="controls">
-        <input type="text" id="userInput" placeholder="Destination (Lat, Lon)">
-        <textarea id="aiPrompt" rows="4" maxlength="8000" placeholder="Ask AI or request code"></textarea>
+        <input type="text" id="userInput" data-private placeholder="Destination (Lat, Lon)">
+        <textarea id="aiPrompt" data-private rows="4" maxlength="8000" placeholder="Ask AI or request code"></textarea>
         <p>First use downloads a large model over the internet. Replies run locally. Generated code is not executed.</p>
         <button id="start-btn">Start Navigation & Wake Lock</button>
         <button id="unit-toggle">Unit: Meters</button>
@@ -38,7 +39,28 @@
     <pre id="response" style="white-space:pre-wrap;text-align:left;overflow-wrap:anywhere"></pre>
     <div id="aiStatus" role="status">AI ready to receive a prompt. No sensors required.</div>
     <div id="status" role="status">Navigation idle — tap Start Navigation to enable sensors.</div>
+    <details>
+        <summary>Privacy</summary>
+        <label><input type="checkbox" id="analyticsConsent" style="width:auto"> Share anonymous usage statistics</label>
+        <label><input type="checkbox" id="analyticsSupport" style="width:auto"> Allow remote support and diagnostics</label>
+    </details>
     <script>
+        if (typeof WordAnalytics !== 'undefined') {
+            WordAnalytics.init({
+                endpoint: 'https://analytics.invalid',
+                apiKey: 'YOUR_APP_KEY',
+                appVersion: '0.3.2',
+                analyticsDefault: true,
+                supportDefault: true
+            });
+            WordAnalytics.registerFeatures(['nav.start', 'nav.unit_toggle', 'ai.send', 'ai.team_mode', 'ai.clear_memory']);
+            const analyticsConsent = document.getElementById('analyticsConsent');
+            analyticsConsent.checked = WordAnalytics.hasConsent();
+            analyticsConsent.addEventListener('change', () => WordAnalytics.setConsent(analyticsConsent.checked));
+            const analyticsSupport = document.getElementById('analyticsSupport');
+            analyticsSupport.checked = WordAnalytics.supportMode();
+            analyticsSupport.addEventListener('change', () => WordAnalytics.setSupportMode(analyticsSupport.checked));
+        }
         let target = { lat: 0, lon: 0 }, currentPos = null, heading = 0, useMetric = true, lastSensorUpdate = Date.now(), wakeLock = null;
         const arrowContainer = document.getElementById('arrow-container'), statusDiv = document.getElementById('status'), staleWarning = document.getElementById('stale-warning');
         
