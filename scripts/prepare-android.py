@@ -89,6 +89,9 @@ public class MainActivity extends BridgeActivity {{
         target = resources / directory
         target.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(overlay / filename, target / filename)
+    fallback_icons = resources / "mipmap-anydpi"
+    fallback_icons.mkdir(parents=True, exist_ok=True)
+    shutil.copyfile(overlay / "the_word_mark.xml", fallback_icons / "the_word_launcher.xml")
     artwork = resources / "drawable-nodpi"
     artwork.mkdir(parents=True, exist_ok=True)
     shutil.copyfile(ROOT / "assets/compass-emblem.webp", artwork / "the_word_compass_art.webp")
