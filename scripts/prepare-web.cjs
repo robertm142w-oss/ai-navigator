@@ -18,7 +18,16 @@ fs.mkdirSync(assets, {recursive:true});
 fs.copyFileSync(path.join(root, 'assets', 'compass-emblem.webp'), path.join(assets, 'compass-emblem.webp'));
 const modules = path.join(target, 'src');
 fs.mkdirSync(modules, {recursive:true});
-for (const file of ['commander-workflow.js', 'device-pairing.js', 'lesson-sharing.js', 'voice-face.js', 'the-mouth.js']) {
+for (const file of ['commander-workflow.js', 'device-pairing.js', 'lesson-sharing.js', 'voice-face.js', 'the-mouth.js', 'walk-core.js', 'walk-location.js']) {
   fs.copyFileSync(path.join(root, 'src', file), path.join(modules, file));
+}
+// Offline walking packages (built by the "Walk region Portland" workflow) ship inside the APK.
+const regions = path.join(root, 'regions');
+if (fs.existsSync(regions)) {
+  const out = path.join(target, 'regions');
+  fs.mkdirSync(out, {recursive:true});
+  for (const file of fs.readdirSync(regions)) {
+    if (/^[a-z0-9-]+\.walk\.json$/.test(file)) fs.copyFileSync(path.join(regions, file), path.join(out, file));
+  }
 }
 console.log('Prepared www/index.html for Android packaging');
