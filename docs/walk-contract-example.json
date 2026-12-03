@@ -1,0 +1,91 @@
+{
+  "_note": "Shared example for the Grok (search, Earth, display) and Claude (location, routing) assignments. SYNTHETIC test data from tests/fixtures/portland-downtown-sample.osm; not for real walks.",
+  "destination": {
+    "label": "820 SW 4th Ave",
+    "latitude": 45.51795,
+    "longitude": -122.6766,
+    "accuracyLabel": "Address point"
+  },
+  "phoneLocation": {
+    "latitude": 45.5204,
+    "longitude": -122.6801,
+    "accuracy": 8,
+    "timestamp": 1700000000000
+  },
+  "orientation": {
+    "deviceHeading": 180,
+    "travelHeading": null
+  },
+  "walkingRoute": {
+    "coordinates": [
+      {
+        "latitude": 45.5204,
+        "longitude": -122.6802
+      },
+      {
+        "latitude": 45.5198,
+        "longitude": -122.6802
+      },
+      {
+        "latitude": 45.5191,
+        "longitude": -122.6802
+      },
+      {
+        "latitude": 45.51875,
+        "longitude": -122.67955
+      },
+      {
+        "latitude": 45.5184,
+        "longitude": -122.6789
+      },
+      {
+        "latitude": 45.5184,
+        "longitude": -122.6777
+      },
+      {
+        "latitude": 45.5184,
+        "longitude": -122.6764
+      },
+      {
+        "latitude": 45.51795,
+        "longitude": -122.6764
+      }
+    ],
+    "maneuvers": [
+      {
+        "instruction": "Head south on SW Broadway",
+        "index": 0,
+        "type": "depart",
+        "distanceFromStart": 0
+      },
+      {
+        "instruction": "Turn left onto the walkway",
+        "index": 2,
+        "type": "left",
+        "distanceFromStart": 145,
+        "street": "walkway"
+      },
+      {
+        "instruction": "Bear left onto SW Yamhill St",
+        "index": 4,
+        "type": "slight-left",
+        "distanceFromStart": 272,
+        "street": "SW Yamhill St"
+      },
+      {
+        "instruction": "Turn right onto SW 4th Ave",
+        "index": 6,
+        "type": "right",
+        "distanceFromStart": 467,
+        "street": "SW 4th Ave"
+      },
+      {
+        "instruction": "Arrive at 820 SW 4th Ave",
+        "index": 7,
+        "type": "arrive",
+        "distanceFromStart": 517
+      }
+    ],
+    "distanceMeters": 517
+  }
+}
