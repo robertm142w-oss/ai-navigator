@@ -34,6 +34,8 @@ function loadCommands(plugins = {}, storage = new Map(), reducedMotion = false) 
                 return elements.get(id);
             }
         },
+        setTimeout: (fn, ms) => { const timer = setTimeout(fn, ms); timer.unref?.(); return timer; },
+        clearTimeout,
         lastAIRequestMs: 1250,
         watchId: null,
         parseDest: text => text === '45.52, -122.68',
@@ -48,7 +50,7 @@ function loadCommands(plugins = {}, storage = new Map(), reducedMotion = false) 
         elements.get('aiPrompt').value = command;
         await vm.runInContext('runCommand()', context);
     };
-    return { elements, requests, requestsText, run, theme: () => context.document.body.dataset.theme, active: () => active, shared: () => shared };
+    return { elements, requests, requestsText, run, theme: () => context.document.body.dataset.theme, body: () => context.document.body, active: () => active, shared: () => shared };
 }
 
 function emblemPointer(timeStamp, clientY = 100) {
@@ -121,9 +123,9 @@ function swipeEmblem(emblem, dx, dy) {
     return emblem.pointerup({isPrimary: true, button: 0, pointerId: 1, clientX: 100 + dx, clientY: 100 + dy, timeStamp: 120});
 }
 
-test('orb swipes replace the map, navigation, share and wake buttons', async () => {
+test('orb gestures replace the map, navigation, text box, share and wake buttons', async () => {
     let listens = 0;
-    const { elements, active, shared } = loadCommands({WordVoice: {
+    const { elements, active, shared, body } = loadCommands({WordVoice: {
         stop: async () => {},
         listen: async () => { listens++; return {text: 'Hello'}; },
     }});
@@ -135,12 +137,37 @@ test('orb swipes replace the map, navigation, share and wake buttons', async () 
     assert.equal(started, 0);
     swipeEmblem(emblem, -90, 0);
     assert.equal(started, 1);
+    swipeEmblem(emblem, 0, 90);
+    assert.equal(body().dataset.command, 'open');
     elements.get('response').textContent = 'A finished reply';
-    await swipeEmblem(emblem, 0, 90);
+    const finger = (pointerId, isPrimary, timeStamp) => ({isPrimary, button: 0, pointerId, clientX: 100, clientY: 100, timeStamp});
+    emblem.pointerdown(finger(1, true, 0));
+    emblem.pointerdown(finger(2, false, 30));
+    emblem.pointerup({...finger(2, false, 120), type: 'pointerup'});
+    await emblem.pointerup({...finger(1, true, 140), type: 'pointerup'});
+    await emblem.click({detail: 1});
     assert.equal(shared().text, 'A finished reply');
+    await new Promise(resolve => setTimeout(resolve, 750));
     await swipeEmblem(emblem, 90, 0);
     assert.equal(listens, 1);
     assert.equal(active(), false);
+});
+
+test('wiggling the orb reveals the instructions without acting', async () => {
+    let listens = 0;
+    const { elements } = loadCommands({WordVoice: {
+        stop: async () => {},
+        listen: async () => { listens++; return {text: 'Hello'}; },
+    }});
+    const emblem = elements.get('word-emblem');
+    const at = (clientX, timeStamp) => ({isPrimary: true, button: 0, pointerId: 1, clientX, clientY: 100, timeStamp});
+    emblem.pointerdown(at(100, 0));
+    [140, 60, 140, 60, 140].forEach((x, i) => emblem.pointermove(at(x, 80 * (i + 1))));
+    emblem.pointerup({...at(140, 500), type: 'pointerup'});
+    await emblem.click({detail: 1});
+    assert.equal(elements.get('orb-help').hidden, false);
+    assert.equal(elements.has('nav-panel'), false);
+    assert.equal(listens, 0);
 });
 
 test('tapping the orb sends typed text instead of listening', async () => {

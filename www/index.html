@@ -93,8 +93,35 @@
            accessible voice button and as the fallback when WebGL is unavailable.
            The orb is the only on-screen control: its gestures drive everything the buttons used to.
            The old buttons stay in the page, never shown, so the scripts and tests that use them keep working. */
-        #mouth { display: none; width: min(78vw, 20rem); height: min(78vw, 20rem); margin: 0 auto .5rem; touch-action: none; }
+        :root { --orb: min(80vw, 44dvh, 24rem); }
+        /* The orb sits in the exact center of the screen and stays there. Panels dock below it,
+           never taller than the space under the orb, so they cannot cover it. */
+        .hero { position: fixed; inset: 0; padding: 0; pointer-events: none; z-index: 0; }
+        .hero > * { pointer-events: auto; }
+        .hero h1, .hero > p { pointer-events: none; }
+        .hero h1 { position: absolute; top: max(1.25rem, env(safe-area-inset-top)); left: 0; right: 0; font-size: clamp(2.2rem, 9vw, 3.4rem); }
+        .hero > p { position: absolute; top: calc(max(1.25rem, env(safe-area-inset-top)) + clamp(2.4rem, 9.5vw, 3.6rem)); left: 0; right: 0; margin: 0; }
+        #mouth { display: none; position: absolute; inset: 0; margin: auto; width: var(--orb); height: var(--orb); touch-action: none; }
         body[data-mouth="on"] #mouth { display: block; }
+        body:not([data-mouth="on"]) #word-emblem { position: absolute; inset: 0; margin: auto !important; width: calc(var(--orb) * .7) !important; height: calc(var(--orb) * .7); }
+        .hero .voice-face { position: absolute; left: 0; right: 0; margin: 0 auto; padding-inline: 1rem;
+            bottom: calc(50% + var(--orb) / 2 + .25rem); }
+        .app { position: fixed; left: 0; right: 0; bottom: 0; z-index: 1; overflow-y: auto; overscroll-behavior: contain;
+            max-height: calc(50dvh - var(--orb) / 2 - .25rem); gap: .6rem; padding-top: .25rem; }
+        .app:not(:has(> section:not([hidden]), > details[open])) { pointer-events: none; }
+        body:not([data-command="open"]) .command { display: none; }
+        .command { position: static !important; }
+        .command .label, #command-hint, #emblem-help, #nav-panel .hint, #queue-panel .hint { position: absolute; width: 1px; height: 1px;
+            overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+        #orb-help { position: fixed; z-index: 3; left: 50%; bottom: max(1rem, env(safe-area-inset-bottom)); transform: translateX(-50%);
+            width: min(26rem, calc(100% - 2rem)); max-height: calc(50dvh - var(--orb) / 2 - 1rem); overflow-y: auto;
+            background: var(--panel); border: 1px solid var(--line); border-radius: 1.25rem; padding: .9rem 1.1rem;
+            box-shadow: 0 10px 40px #0009; animation: help-in .25s ease-out; }
+        #orb-help ul { margin: 0; padding: 0; list-style: none; display: grid; gap: .35rem; font-size: .95rem; }
+        #orb-help b { color: var(--mint); font-weight: 650; }
+        #orb-help p { margin: .6rem 0 0; color: var(--muted); font-size: .88rem; }
+        @keyframes help-in { from { opacity: 0; transform: translate(-50%, .75rem); } }
+        @media (prefers-reduced-motion: reduce) { #orb-help { animation: none; } }
         body[data-mouth="on"] #word-emblem {
             position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden;
             clip-path: inset(50%); white-space: nowrap;
@@ -284,7 +311,7 @@
             <p class="hint" id="emblem-help"></p>
         </header>
 
-        <section class="surface" aria-labelledby="reply-heading">
+        <section class="surface" id="reply-panel" aria-labelledby="reply-heading" hidden>
             <h2 id="reply-heading">Assistant</h2>
             <div id="aiStatus" role="status">Ready for a command.</div>
             <pre id="response" tabindex="0"></pre>
@@ -293,7 +320,7 @@
 
         <section class="surface" id="nav-panel" aria-labelledby="navigation-heading" hidden>
             <h2 id="navigation-heading">Navigation</h2>
-            <p class="hint">Straight-line direction to coordinates. Follow marked roads and paths. Swipe left on the orb again to start or stop.</p>
+            <p class="safety">Straight-line direction only. Follow marked roads and paths.</p>
             <div id="stale-warning" class="stale-warning" role="status">Location update is stale.</div>
             <div id="scene" aria-hidden="true" hidden>
                 <div id="arrow-container">
@@ -318,7 +345,7 @@
             <label class="check-label"><input type="checkbox" id="speech-enable" checked> Read replies aloud</label>
             <label class="check-label"><input type="checkbox" id="review-speech"> Review spoken commands before sending</label>
             <label class="check-label"><input type="checkbox" id="wake-on-launch"> Listen for “Hey The Word” once when I open the app</label>
-            <p class="hint">Wake phrase testing uses a short microphone session while the app is open. Tap the orb to end it early.</p>
+            <p class="hint">Wake phrase testing uses a short microphone session while the app is open.</p>
             <label class="check-label"><input type="checkbox" id="compact-model"> Try smaller model download (experimental)</label>
             <p class="hint">The standard model file is about 786 MB. The experimental file is about 512 MB. AI code proposals require review.</p>
             <div class="appearance">
@@ -377,7 +404,6 @@
         <details class="surface utility" id="queue-panel">
             <summary>Task queue</summary>
             <pre id="taskQueue"></pre>
-            <p class="hint">Say “Resume proposal” to continue the latest saved proposal.</p>
         </details>
 
         <section class="surface command" aria-label="Command entry">
@@ -396,9 +422,23 @@
                 <button type="button" id="wake-stop" hidden>Stop listening</button>
                 <button type="button" id="stop-ai" hidden>Stop AI</button>
             </div>
-            <p class="hint" id="command-hint">Press Enter or tap the orb to send. Try “Hello,” “Open camera,” or “Show diagnostics.”</p>
+            <p class="hint" id="command-hint">Press Enter to send.</p>
         </section>
     </main>
+    <aside id="orb-help" aria-live="polite" aria-label="How to use the orb" hidden>
+        <ul>
+            <li><b>Tap</b> speak · tap again to stop · sends what you typed</li>
+            <li><b>Hold</b> task queue</li>
+            <li><b>Tilt down</b> show or hide the text box</li>
+            <li><b>Swipe up</b> permissions &amp; controls</li>
+            <li><b>Swipe left</b> map · again to start or stop navigation</li>
+            <li><b>Swipe right</b> listen for “Hey The Word”</li>
+            <li><b>Two-finger tap</b> share the latest reply</li>
+            <li data-needs-3d><b>Flick up</b> Earth · flick up again to come back</li>
+            <li><b>Wiggle side to side</b> show this again</li>
+        </ul>
+        <p>Try “Hello,” “Open camera,” or “Show diagnostics.” Say “Resume proposal” to continue the latest saved proposal.</p>
+    </aside>
     <script src="src/voice-face.js"></script>
     <script src="src/the-mouth.js"></script>
     <script>
@@ -1358,7 +1398,7 @@
                 } else {
                     shareText = reply;
                     shareReply.hidden = false;
-                    commandStatus.textContent = 'Swipe down on the orb to choose a recipient.';
+                    commandStatus.textContent = 'Reply ready to share.';
                     shareReply.focus();
                 }
                 return;
@@ -1517,9 +1557,105 @@
             panel.hidden = false;
             panel.scrollIntoView({block: 'nearest'});
         }
+        function toggleCommand(open = document.body.dataset.command !== 'open') {
+            if (open) {
+                document.body.dataset.command = 'open';
+                commandInput.focus?.();
+            } else {
+                delete document.body.dataset.command;
+                commandInput.blur?.();
+            }
+        }
+        commandInput.addEventListener('blur', () => {
+            if (!(commandInput.value || '').trim()) delete document.body.dataset.command;
+        });
+        // The reply panel stays out of sight until there is something to show.
+        const replyPanel = document.getElementById('reply-panel');
+        function syncReplyPanel() {
+            replyPanel.hidden = !(commandOutput.textContent || '').trim() &&
+                (commandStatus.textContent || 'Ready for a command.') === 'Ready for a command.';
+        }
+        if (typeof MutationObserver === 'function') {
+            const replyWatch = new MutationObserver(syncReplyPanel);
+            for (const node of [commandStatus, commandOutput]) replyWatch.observe(node, {childList: true, characterData: true, subtree: true});
+        }
+        // Written instructions stay hidden until the orb is wiggled side to side.
+        const orbHelpCard = document.getElementById('orb-help');
+        let orbHelpTimer;
+        function showOrbHelp() {
+            orbHelpCard.hidden = false;
+            clearTimeout(orbHelpTimer);
+            orbHelpTimer = setTimeout(() => { orbHelpCard.hidden = true; }, 15000);
+        }
+        document.addEventListener?.('pointerdown', event => {
+            if (!orbHelpCard.hidden && !orbHelpCard.contains(event.target)) orbHelpCard.hidden = true;
+        }, true);
+        // While a wiggle or two-finger tap is under way, the orb's other gestures stand down.
+        let orbBlockedUntil = 0;
+        const orbBlocked = () => Date.now() < orbBlockedUntil;
+        function orbGestureWatcher() {
+            const fingers = new Map();
+            let wiggle, pair;
+            const down = event => {
+                fingers.set(event.pointerId, {x: event.clientX, y: event.clientY});
+                if (fingers.size === 1) {
+                    wiggle = {lastX: event.clientX, dir: 0, travel: 0, turns: 0, t0: event.timeStamp, shown: false};
+                } else if (fingers.size === 2) {
+                    wiggle = undefined;
+                    pair = {t0: event.timeStamp, start: new Map(fingers), moved: false};
+                    orbBlockedUntil = Infinity;
+                }
+            };
+            const move = event => {
+                if (!fingers.has(event.pointerId)) return;
+                fingers.set(event.pointerId, {x: event.clientX, y: event.clientY});
+                if (pair) {
+                    const from = pair.start.get(event.pointerId);
+                    if (from && Math.hypot(event.clientX - from.x, event.clientY - from.y) > 15) pair.moved = true;
+                    return;
+                }
+                if (!wiggle || wiggle.shown) return;
+                const dx = event.clientX - wiggle.lastX;
+                if (Math.abs(dx) < 2) return;
+                const dir = Math.sign(dx);
+                if (dir === wiggle.dir) wiggle.travel += Math.abs(dx);
+                else {
+                    if (wiggle.dir && wiggle.travel >= 18) wiggle.turns++;
+                    wiggle.dir = dir;
+                    wiggle.travel = Math.abs(dx);
+                }
+                wiggle.lastX = event.clientX;
+                if (wiggle.turns >= 3 && event.timeStamp - wiggle.t0 < 2500) {
+                    wiggle.shown = true;
+                    orbBlockedUntil = Infinity;
+                    showOrbHelp();
+                }
+            };
+            const lift = event => {
+                if (!fingers.delete(event.pointerId) || fingers.size) return;
+                if (pair) {
+                    const tapped = !pair.moved && event.timeStamp - pair.t0 < 450 && event.type === 'pointerup';
+                    pair = undefined;
+                    orbBlockedUntil = Date.now() + 700;
+                    if (tapped) orbShare();
+                } else if (orbBlockedUntil === Infinity) {
+                    orbBlockedUntil = Date.now() + 1000;
+                }
+                wiggle = undefined;
+            };
+            return {down, move, lift};
+        }
+        function watchOrbGestures(element) {
+            const watch = orbGestureWatcher();
+            element.addEventListener('pointerdown', watch.down);
+            element.addEventListener('pointermove', watch.move);
+            element.addEventListener('pointerup', watch.lift);
+            element.addEventListener('pointercancel', watch.lift);
+        }
+        const emblemWatch = orbGestureWatcher();
         const orbSwipe = {
             up: openPermissions,
-            down: orbShare,
+            down: () => toggleCommand(),
             left: orbMap,
             right: () => listenForCommand(true),
         };
@@ -1527,23 +1663,28 @@
         let suppressEmblemClick = false;
 
         emblemButton.addEventListener('pointerdown', event => {
+            emblemWatch.down(event);
             if (!event.isPrimary || event.button !== 0) return;
-            suppressEmblemClick = false;
+            suppressEmblemClick = orbBlocked();
             emblemPress = { id: event.pointerId, time: event.timeStamp, x: event.clientX, y: event.clientY, moved: false };
             emblemButton.setPointerCapture?.(event.pointerId);
         });
         emblemButton.addEventListener('pointermove', event => {
+            emblemWatch.move(event);
             if (emblemPress?.id === event.pointerId &&
                 Math.hypot(event.clientX - emblemPress.x, event.clientY - emblemPress.y) > 12) {
                 emblemPress.moved = true;
             }
         });
-        emblemButton.addEventListener('pointercancel', () => { emblemPress = undefined; });
+        emblemButton.addEventListener('pointercancel', event => { emblemWatch.lift(event); emblemPress = undefined; });
         emblemButton.addEventListener('contextmenu', event => event.preventDefault());
         emblemButton.addEventListener('pointerup', event => {
+            const wasBlocked = orbBlocked();
+            emblemWatch.lift(event);
             if (emblemPress?.id !== event.pointerId) return;
             const { time, x, y, moved } = emblemPress;
             emblemPress = undefined;
+            if (wasBlocked) { suppressEmblemClick = true; return; }
             const dx = event.clientX - x, dy = event.clientY - y;
             const movedAway = moved || Math.hypot(dx, dy) > 12;
             const held = !movedAway && event.timeStamp - time >= 550;
@@ -1558,7 +1699,7 @@
             if (event.animationName === 'arrow-tribute') delete emblemButton.dataset.spinning;
         });
         emblemButton.addEventListener('click', event => {
-            if (suppressEmblemClick && event?.detail !== 0) return;
+            if ((suppressEmblemClick || orbBlocked()) && event?.detail !== 0) return;
             return orbTap();
         });
         // Keyboard: Enter/Space tap, arrow keys swipe, Q toggles the task queue, E turns to Earth.
@@ -1570,6 +1711,10 @@
                 if (mouth) mouth.trigger(direction); else orbSwipe[direction]();
             } else if (key === 'q') {
                 event.preventDefault(); orbHold();
+            } else if (key === 'h' || key === '?') {
+                event.preventDefault(); showOrbHelp();
+            } else if (key === 's') {
+                event.preventDefault(); orbShare();
             } else if (key === 'e' && mouth) {
                 event.preventDefault(); mouth.state === 'earth' ? mouth.toLogo() : mouth.trigger('flickUp');
             }
@@ -1658,9 +1803,9 @@
                 commandInput.value = text;
                 if (reviewSpeech.checked) {
                     lastVoiceResult = 'Speech ready for review';
-                    commandStatus.textContent = 'Edit the transcript if needed, then tap the orb or press Enter to send.';
+                    commandStatus.textContent = 'Transcript ready to review.';
                     voiceFace?.setState('success');
-                    commandInput.focus();
+                    toggleCommand(true);
                     return;
                 }
                 voiceFace?.setState('processing');
@@ -1702,15 +1847,16 @@
             mouth = window.TheMouth?.create('#mouth', {preset: 'cobalt', background: 'transparent'});
         } catch { mouth = undefined; }
         if (mouth && !mouth.gl) { try { mouth.destroy?.(); } catch {} mouth = undefined; }
+        for (const item of document.querySelectorAll?.('#orb-help [data-needs-3d]') || []) item.hidden = !mouth;
         if (mouth) {
             document.body.dataset.mouth = 'on';
-            mouth.on('tap', () => { if (mouth.state !== 'earth') orbTap(); });
-            mouth.on('permissions', () => orbSwipe.up());
-            mouth.on('voice', () => orbSwipe.down());
-            mouth.on('map', () => orbSwipe.left());
-            mouth.on('listen', () => orbSwipe.right());
+            mouth.on('tap', () => { if (mouth.state !== 'earth' && !orbBlocked()) orbTap(); });
+            for (const [name, direction] of [['permissions', 'up'], ['voice', 'down'], ['map', 'left'], ['listen', 'right']]) {
+                mouth.on(name, () => { if (!orbBlocked()) orbSwipe[direction](); });
+            }
             // Hold: the component has no long-press event, so watch the press on its container.
             const orbBox = document.getElementById('mouth');
+            watchOrbGestures(orbBox);
             let orbPress;
             const endOrbPress = () => { clearTimeout(orbPress?.timer); orbPress = undefined; };
             orbBox.addEventListener('pointerdown', event => {
@@ -1718,7 +1864,7 @@
                 endOrbPress();
                 orbPress = {x: event.clientX, y: event.clientY, timer: setTimeout(() => {
                     orbPress = undefined;
-                    if (mouth.state === 'earth') return;
+                    if (mouth.state === 'earth' || orbBlocked()) return;
                     try { navigator.vibrate?.(25); } catch {}
                     orbHold();
                 }, 550)};

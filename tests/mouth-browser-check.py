@@ -51,13 +51,33 @@ with sync_playwright() as p:
         .map(e => e.id || e.textContent.trim())"""
     rec('no_buttons_or_tabs_on_screen', page.evaluate(VISIBLE_CONTROLS) == [], page.evaluate(VISIBLE_CONTROLS))
     page.screenshot(path=f'{shots}/mouth-02-home.png')
+    CENTER = """() => { const r = document.getElementById('mouth').getBoundingClientRect();
+        return [Math.round(r.left + r.width / 2 - innerWidth / 2), Math.round(r.top + r.height / 2 - innerHeight / 2)]; }"""
+    rec('orb_centered', page.evaluate(CENTER) == [0, 0], page.evaluate(CENTER))
+    READABLE = """() => ['emblem-help', 'command-hint', 'orb-help', 'aiStatus'].filter(id => {
+        const r = document.getElementById(id).getBoundingClientRect(); return r.width > 2 && r.height > 2; })"""
+    rec('no_written_instructions', page.evaluate(READABLE) == [], page.evaluate(READABLE))
+    box = page.locator('#mouth').bounding_box(); cx, cy = box['x'] + box['width'] / 2, box['y'] + box['height'] / 2
+    page.mouse.move(cx, cy); page.mouse.down()
+    for x in [40, -40, 40, -40, 40, -40, 0]: page.mouse.move(cx + x, cy, steps=4); page.wait_for_timeout(60)
+    page.mouse.up(); page.wait_for_timeout(1300)
+    rec('wiggle_reveals_instructions', page.locator('#orb-help').is_visible())
+    rec('wiggle_triggers_nothing_else', not page.locator('#nav-panel').is_visible() and 'listen' not in page.evaluate('window.__ev'), page.evaluate('window.__ev'))
+    page.screenshot(path=f'{shots}/mouth-06-help.png')
+    page.mouse.click(5, 5); page.wait_for_timeout(200)
+    rec('instructions_hide_on_touch_elsewhere', not page.locator('#orb-help').is_visible())
 
     swipe(page, -160, 0)
     rec('slide_left_opens_navigation', page.locator('#nav-panel').is_visible(), page.evaluate('window.__ev'))
+    rec('orb_stays_centered_with_panel_open', page.evaluate(CENTER) == [0, 0], page.evaluate(CENTER))
+    page.screenshot(path=f'{shots}/mouth-07-map.png')
     swipe(page, 160, 0)
     rec('slide_right_starts_listen_mode', 'listen' in page.evaluate('window.__ev'), page.inner_text('#aiStatus'))
     swipe(page, 0, 160)
-    rec('slide_down_asks_to_share', 'voice' in page.evaluate('window.__ev') and 'share' in page.inner_text('#aiStatus'), page.inner_text('#aiStatus'))
+    rec('tilt_down_reveals_text_box', page.locator('#aiPrompt').is_visible() and page.evaluate("document.activeElement.id") == 'aiPrompt')
+    page.screenshot(path=f'{shots}/mouth-05-text-box.png')
+    page.evaluate("document.activeElement.blur()"); page.wait_for_timeout(200)
+    rec('empty_text_box_hides_again', not page.locator('#aiPrompt').is_visible())
     page.wait_for_timeout(600)
     swipe(page, 0, -160)
     rec('slide_up_opens_permissions', page.eval_on_selector('#owner-settings', 'e => e.open'))
