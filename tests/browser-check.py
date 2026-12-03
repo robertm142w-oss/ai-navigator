@@ -80,7 +80,7 @@ with sync_playwright() as p:
     rec('microphone_released_after_listening', wave['released'], wave)
 
     # Browser fallback when local speech recognition is not offered
-    page.click('#mic-btn'); page.wait_for_timeout(600)
+    page.eval_on_selector('#mic-btn', 'e => e.click()'); page.wait_for_timeout(600)
     st = page.eval_on_selector('#voice-face', 'e => e.dataset.state')
     rec('unavailable_recognition_shows_error_not_crash', st == 'error' and not errors, {'state': st, 'status': page.inner_text('#aiStatus')})
     page.screenshot(path=f'{shots}/02-error-fallback.png')
@@ -116,7 +116,7 @@ with sync_playwright() as p:
     seen = page.evaluate("""() => { window.__states = []; const f = document.getElementById('voice-face');
         new MutationObserver(() => { const s = f.dataset.state; if (window.__states.at(-1) !== s) window.__states.push(s); })
           .observe(f, {attributes: true, attributeFilter: ['data-state']}); }""")
-    page.click('#mic-btn'); page.wait_for_timeout(250)
+    page.eval_on_selector('#mic-btn', 'e => e.click()'); page.wait_for_timeout(250)
     page.screenshot(path=f'{shots}/03-listening.png')
     page.wait_for_timeout(1600)
     states = page.evaluate('window.__states'); mid = page.evaluate('window.__midListen'); log = page.evaluate('window.__bridgeLog')
@@ -132,7 +132,7 @@ with sync_playwright() as p:
     rec('no_errors_bridge_path', not errors, errors[:3])
 
     # Hidden page pauses animation loop
-    page.click('#mic-btn'); page.wait_for_timeout(200)
+    page.eval_on_selector('#mic-btn', 'e => e.click()'); page.wait_for_timeout(200)
     paused = page.evaluate("""async () => {
         let frames = 0; const orig = window.requestAnimationFrame;
         Object.defineProperty(document, 'visibilityState', {value: 'hidden', configurable: true});

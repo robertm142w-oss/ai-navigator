@@ -80,7 +80,7 @@ test('the emblem tap starts and stops a speech session', async () => {
     assert.deepEqual(requests, []);
 });
 
-test('holding the emblem opens controls without starting the microphone', async () => {
+test('holding the orb shows the task queue without starting the microphone', async () => {
     let listens = 0;
     const { elements } = loadCommands({WordVoice: {
         stop: async () => {},
@@ -90,11 +90,12 @@ test('holding the emblem opens controls without starting the microphone', async 
     emblem.pointerdown(emblemPointer(0));
     emblem.pointerup(emblemPointer(650));
     await emblem.click({detail: 1});
-    assert.equal(elements.get('owner-settings').open, true);
+    assert.equal(elements.get('queue-panel').open, true);
+    assert.equal(elements.get('owner-settings').open, false);
     assert.equal(listens, 0);
 });
 
-test('swiping up spins once, suppresses the tap, and honors reduced motion', async () => {
+test('swiping up spins once, opens controls instead of the microphone, and honors reduced motion', async () => {
     for (const reducedMotion of [false, true]) {
         let listens = 0;
         const { elements } = loadCommands({WordVoice: {
@@ -107,11 +108,53 @@ test('swiping up spins once, suppresses the tap, and honors reduced motion', asy
         emblem.pointerup(emblemPointer(120, 38));
         await emblem.click({detail: 1});
         assert.equal(Object.hasOwn(emblem.dataset, 'spinning'), !reducedMotion);
-        assert.equal(elements.get('owner-settings').open, false);
+        assert.equal(elements.get('owner-settings').open, true);
         assert.equal(listens, 0);
         emblem.animationend({animationName: 'arrow-tribute'});
         assert.equal(Object.hasOwn(emblem.dataset, 'spinning'), false);
     }
+});
+
+function swipeEmblem(emblem, dx, dy) {
+    emblem.pointerdown({isPrimary: true, button: 0, pointerId: 1, clientX: 100, clientY: 100, timeStamp: 0});
+    emblem.pointermove({isPrimary: true, button: 0, pointerId: 1, clientX: 100 + dx, clientY: 100 + dy, timeStamp: 60});
+    return emblem.pointerup({isPrimary: true, button: 0, pointerId: 1, clientX: 100 + dx, clientY: 100 + dy, timeStamp: 120});
+}
+
+test('orb swipes replace the map, navigation, share and wake buttons', async () => {
+    let listens = 0;
+    const { elements, active, shared } = loadCommands({WordVoice: {
+        stop: async () => {},
+        listen: async () => { listens++; return {text: 'Hello'}; },
+    }});
+    const emblem = elements.get('word-emblem');
+    let started = 0;
+    elements.set('start-btn', {click() { started++; }});
+    swipeEmblem(emblem, -90, 0);
+    assert.equal(elements.get('nav-panel').hidden, false);
+    assert.equal(started, 0);
+    swipeEmblem(emblem, -90, 0);
+    assert.equal(started, 1);
+    elements.get('response').textContent = 'A finished reply';
+    await swipeEmblem(emblem, 0, 90);
+    assert.equal(shared().text, 'A finished reply');
+    await swipeEmblem(emblem, 90, 0);
+    assert.equal(listens, 1);
+    assert.equal(active(), false);
+});
+
+test('tapping the orb sends typed text instead of listening', async () => {
+    let listens = 0;
+    const { elements, requestsText } = loadCommands({WordVoice: {
+        stop: async () => {},
+        listen: async () => { listens++; return {text: 'Hello'}; },
+    }});
+    elements.get('aiPrompt').value = 'Hello';
+    elements.get('word-emblem').pointerdown(emblemPointer(0));
+    elements.get('word-emblem').pointerup(emblemPointer(100));
+    await elements.get('word-emblem').click({detail: 1});
+    assert.equal(listens, 0);
+    assert.notEqual(elements.get('response').textContent, '');
 });
 
 test('appearance can be changed and restored without enabling AI', () => {

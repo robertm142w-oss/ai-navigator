@@ -90,16 +90,19 @@
         }
         .hero p { margin: 0.75rem 0 0; color: var(--muted); }
         /* The Mouth: interactive 3D logo (src/the-mouth.js). The original emblem stays as an
-           accessible voice button and as the fallback when WebGL is unavailable. */
+           accessible voice button and as the fallback when WebGL is unavailable.
+           The orb is the only on-screen control: its gestures drive everything the buttons used to.
+           The old buttons stay in the page, never shown, so the scripts and tests that use them keep working. */
         #mouth { display: none; width: min(78vw, 20rem); height: min(78vw, 20rem); margin: 0 auto .5rem; touch-action: none; }
         body[data-mouth="on"] #mouth { display: block; }
         body[data-mouth="on"] #word-emblem {
             position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden;
             clip-path: inset(50%); white-space: nowrap;
         }
-        .mouth-actions { display: none; flex-wrap: wrap; justify-content: center; gap: .5rem; margin: .25rem 0 .75rem; }
-        body[data-mouth="on"] .mouth-actions { display: flex; }
-        .mouth-actions button { min-height: 44px; padding: 0 1rem; }
+        .orb-driven, #share-reply, #permissions-btn, #nav-panel .actions,
+        .command .actions, #queue-panel > summary { display: none !important; }
+        #queue-panel:not([open]) { display: none; }
+        #mouth, #word-emblem { -webkit-user-select: none; user-select: none; }
         #word-emblem {
             display: block;
             width: clamp(8rem, 37vw, 11rem);
@@ -278,16 +281,7 @@
                 <p class="voice-label" data-voice-label></p>
                 <p class="voice-transcript" data-voice-transcript></p>
             </div>
-            <p class="hint" id="emblem-help">Tap the logo to speak, hold for controls, or swipe up to spin it.</p>
-            <div class="mouth-actions" role="group" aria-label="Logo actions">
-                <button type="button" data-mouth-action="up">Permissions</button>
-                <button type="button" data-mouth-action="down">Voice</button>
-                <button type="button" data-mouth-action="left">Map</button>
-                <button type="button" data-mouth-action="right">Listen</button>
-                <button type="button" data-mouth-action="flickUp">Earth</button>
-            </div>
-            <a href="orb-game.html">Orb Trials</a>
-            <button type="button" id="replay-intro" hidden>Replay opening animation</button>
+            <p class="hint" id="emblem-help"></p>
         </header>
 
         <section class="surface" aria-labelledby="reply-heading">
@@ -299,7 +293,7 @@
 
         <section class="surface" id="nav-panel" aria-labelledby="navigation-heading" hidden>
             <h2 id="navigation-heading">Navigation</h2>
-            <p class="hint">Straight-line direction to coordinates. Follow marked roads and paths.</p>
+            <p class="hint">Straight-line direction to coordinates. Follow marked roads and paths. Swipe left on the orb again to start or stop.</p>
             <div id="stale-warning" class="stale-warning" role="status">Location update is stale.</div>
             <div id="scene" aria-hidden="true" hidden>
                 <div id="arrow-container">
@@ -324,7 +318,7 @@
             <label class="check-label"><input type="checkbox" id="speech-enable" checked> Read replies aloud</label>
             <label class="check-label"><input type="checkbox" id="review-speech"> Review spoken commands before sending</label>
             <label class="check-label"><input type="checkbox" id="wake-on-launch"> Listen for “Hey The Word” once when I open the app</label>
-            <p class="hint">Wake phrase testing uses a short microphone session while the app is open. Use Stop listening to end it early.</p>
+            <p class="hint">Wake phrase testing uses a short microphone session while the app is open. Tap the orb to end it early.</p>
             <label class="check-label"><input type="checkbox" id="compact-model"> Try smaller model download (experimental)</label>
             <p class="hint">The standard model file is about 786 MB. The experimental file is about 512 MB. AI code proposals require review.</p>
             <div class="appearance">
@@ -335,6 +329,9 @@
                     <option value="ember">Ember</option>
                 </select>
             </div>
+            <label class="check-label"><input type="checkbox" id="unit-feet"> Show distances in feet</label>
+            <p class="hint"><a href="orb-game.html">Play Orb Trials</a></p>
+            <button type="button" id="replay-intro" hidden>Replay opening animation</button>
             <details id="device-sharing">
                 <summary>Share lessons with another phone</summary>
                 <p class="hint" id="pairing-state">Checking pairing</p>
@@ -399,7 +396,7 @@
                 <button type="button" id="wake-stop" hidden>Stop listening</button>
                 <button type="button" id="stop-ai" hidden>Stop AI</button>
             </div>
-            <p class="hint" id="command-hint">Try “Hello,” “Open camera,” or “Show diagnostics.”</p>
+            <p class="hint" id="command-hint">Press Enter or tap the orb to send. Try “Hello,” “Open camera,” or “Show diagnostics.”</p>
         </section>
     </main>
     <script src="src/voice-face.js"></script>
@@ -466,6 +463,9 @@
             event.target.textContent = useMetric ? 'Use feet' : 'Use meters';
             updateNav();
         };
+        document.getElementById('unit-feet').addEventListener('change', event => {
+            if (event.target.checked === useMetric) document.getElementById('unit-toggle').click();
+        });
         window.addEventListener('pagehide', stopTracking);
 
         function h(e) {
@@ -1358,7 +1358,7 @@
                 } else {
                     shareText = reply;
                     shareReply.hidden = false;
-                    commandStatus.textContent = 'Open the share sheet to choose a recipient.';
+                    commandStatus.textContent = 'Swipe down on the orb to choose a recipient.';
                     shareReply.focus();
                 }
                 return;
@@ -1444,11 +1444,11 @@
         const emblemButton = document.getElementById('word-emblem');
         const replayIntro = document.getElementById('replay-intro');
         const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)');
+        const orbHelp = 'Tap the orb to speak, stop, or send. Hold for tasks. Swipe up for controls, down to share, left for the map, right for “Hey The Word.”';
         function syncMotionPreference() {
             replayIntro.hidden = !!reducedMotion?.matches;
             document.getElementById('emblem-help').textContent = reducedMotion?.matches
-                ? 'Tap the logo to speak or hold for controls. Your device has reduced motion enabled.'
-                : 'Tap the logo to speak, hold for controls, or swipe up to spin it.';
+                ? orbHelp + ' Your device has reduced motion enabled.' : orbHelp;
         }
         function playIntro() {
             if (reducedMotion?.matches) return;
@@ -1483,6 +1483,46 @@
         reducedMotion?.addEventListener?.('change', syncMotionPreference);
         replayIntro.addEventListener('click', playIntro);
         window.addEventListener?.('load', playIntro, {once: true});
+        // ---- The orb is the only on-screen control. Each gesture does what a button used to. ----
+        // Tap: speak, stop listening, stop the AI, or send typed text. Hold: task queue.
+        // Swipe up: permissions & controls. Down: share the reply. Left: map, then start/stop navigation.
+        // Right: listen for “Hey The Word”. Flick up: Earth (3D orb only).
+        function orbTap() {
+            if (!stopAI.hidden) return resetInference(new Error(cancelledMessage));
+            if (listening) return stopListening();
+            if ((commandInput.value || '').trim() && !commandButton.disabled) return runCommand();
+            return listenForCommand(false);
+        }
+        function orbHold() {
+            queuePanel.open = !queuePanel.open;
+            if (queuePanel.open) queuePanel.scrollIntoView({block: 'nearest'});
+        }
+        function orbShare() {
+            if (shareText) return shareReply.click();
+            const reply = (commandOutput.textContent || '').trim();
+            if (!reply || commandButton.disabled) {
+                commandStatus.textContent = 'There is no finished reply to share yet.';
+                return;
+            }
+            shareText = reply;
+            return shareReply.click();
+        }
+        function orbMap() {
+            const panel = document.getElementById('nav-panel');
+            if (panel.hidden) return openNavigation();
+            document.getElementById('start-btn').click();
+        }
+        function openNavigation() {
+            const panel = document.getElementById('nav-panel');
+            panel.hidden = false;
+            panel.scrollIntoView({block: 'nearest'});
+        }
+        const orbSwipe = {
+            up: openPermissions,
+            down: orbShare,
+            left: orbMap,
+            right: () => listenForCommand(true),
+        };
         let emblemPress;
         let suppressEmblemClick = false;
 
@@ -1504,24 +1544,37 @@
             if (emblemPress?.id !== event.pointerId) return;
             const { time, x, y, moved } = emblemPress;
             emblemPress = undefined;
-            const rise = y - event.clientY;
-            const sideways = Math.abs(event.clientX - x);
-            const swipeUp = rise >= 40 && rise > sideways * 1.5;
-            const movedAway = moved || Math.hypot(sideways, rise) > 12;
+            const dx = event.clientX - x, dy = event.clientY - y;
+            const movedAway = moved || Math.hypot(dx, dy) > 12;
             const held = !movedAway && event.timeStamp - time >= 550;
             suppressEmblemClick = movedAway || held;
-            if (swipeUp && !reducedMotion?.matches) {
-                emblemButton.dataset.spinning = '';
-            }
-            if (held) openPermissions();
+            if (held) return orbHold();
+            if (Math.hypot(dx, dy) < 40) return;
+            const direction = Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'right' : 'left') : (dy > 0 ? 'down' : 'up');
+            if (direction === 'up' && !reducedMotion?.matches) emblemButton.dataset.spinning = '';
+            return orbSwipe[direction]();
         });
         emblemButton.addEventListener('animationend', event => {
             if (event.animationName === 'arrow-tribute') delete emblemButton.dataset.spinning;
         });
         emblemButton.addEventListener('click', event => {
             if (suppressEmblemClick && event?.detail !== 0) return;
-            return listening ? stopListening() : listenForCommand(false);
+            return orbTap();
         });
+        // Keyboard: Enter/Space tap, arrow keys swipe, Q toggles the task queue, E turns to Earth.
+        emblemButton.addEventListener('keydown', event => {
+            const direction = {ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right'}[event.key];
+            const key = (event.key || '').toLowerCase();
+            if (direction) {
+                event.preventDefault();
+                if (mouth) mouth.trigger(direction); else orbSwipe[direction]();
+            } else if (key === 'q') {
+                event.preventDefault(); orbHold();
+            } else if (key === 'e' && mouth) {
+                event.preventDefault(); mouth.state === 'earth' ? mouth.toLogo() : mouth.trigger('flickUp');
+            }
+        });
+        replayIntro.addEventListener('click', () => { if (settingsPanel.open) settingsPanel.close?.(); });
         wakeTest.addEventListener('click', () => listenForCommand(true));
         microphone.addEventListener('click', () => listenForCommand(false));
         wakeStop.addEventListener('click', stopListening);
@@ -1605,7 +1658,7 @@
                 commandInput.value = text;
                 if (reviewSpeech.checked) {
                     lastVoiceResult = 'Speech ready for review';
-                    commandStatus.textContent = 'Edit the transcript if needed, then tap Send.';
+                    commandStatus.textContent = 'Edit the transcript if needed, then tap the orb or press Enter to send.';
                     voiceFace?.setState('success');
                     commandInput.focus();
                     return;
@@ -1649,33 +1702,33 @@
             mouth = window.TheMouth?.create('#mouth', {preset: 'cobalt', background: 'transparent'});
         } catch { mouth = undefined; }
         if (mouth && !mouth.gl) { try { mouth.destroy?.(); } catch {} mouth = undefined; }
-        function openNavigation() {
-            const panel = document.getElementById('nav-panel');
-            panel.hidden = false;
-            panel.scrollIntoView({block: 'nearest'});
-        }
-        const toggleVoice = () => listening ? stopListening() : listenForCommand(false);
-        const mouthFallback = {
-            up: openPermissions,
-            down: toggleVoice,
-            left: openNavigation,
-            right: () => listenForCommand(true),
-            flickUp: () => displayReply('The Earth view requires WebGL.'),
-        };
-        Array.from(document.querySelectorAll?.('[data-mouth-action]') || []).forEach(button => {
-            button.addEventListener('click', () => {
-                const direction = button.dataset.mouthAction;
-                if (mouth) mouth.trigger(direction);
-                else mouthFallback[direction]?.();
-            });
-        });
         if (mouth) {
             document.body.dataset.mouth = 'on';
-            mouth.on('tap', () => { if (mouth.state !== 'earth') toggleVoice(); });
-            mouth.on('permissions', () => openPermissions());
-            mouth.on('voice', () => toggleVoice());
-            mouth.on('map', openNavigation);
-            mouth.on('listen', () => listenForCommand(true));
+            mouth.on('tap', () => { if (mouth.state !== 'earth') orbTap(); });
+            mouth.on('permissions', () => orbSwipe.up());
+            mouth.on('voice', () => orbSwipe.down());
+            mouth.on('map', () => orbSwipe.left());
+            mouth.on('listen', () => orbSwipe.right());
+            // Hold: the component has no long-press event, so watch the press on its container.
+            const orbBox = document.getElementById('mouth');
+            let orbPress;
+            const endOrbPress = () => { clearTimeout(orbPress?.timer); orbPress = undefined; };
+            orbBox.addEventListener('pointerdown', event => {
+                if (!event.isPrimary) return endOrbPress();
+                endOrbPress();
+                orbPress = {x: event.clientX, y: event.clientY, timer: setTimeout(() => {
+                    orbPress = undefined;
+                    if (mouth.state === 'earth') return;
+                    try { navigator.vibrate?.(25); } catch {}
+                    orbHold();
+                }, 550)};
+            });
+            orbBox.addEventListener('pointermove', event => {
+                if (orbPress && Math.hypot(event.clientX - orbPress.x, event.clientY - orbPress.y) > 12) endOrbPress();
+            });
+            orbBox.addEventListener('pointerup', endOrbPress);
+            orbBox.addEventListener('pointercancel', endOrbPress);
+            orbBox.addEventListener('contextmenu', event => event.preventDefault());
             mouth.on('earth', () => {
                 try { history.pushState({theWordEarth: true}, ''); } catch {}
             });
@@ -1683,8 +1736,8 @@
             replayIntro.addEventListener('click', () => mouth.playIntro());
             const helpText = () => {
                 document.getElementById('emblem-help').textContent = reducedMotion?.matches
-                    ? 'Tap the logo to speak, or use the buttons below. Your device has reduced motion enabled.'
-                    : 'Tap the logo to speak. Slide up for permissions, down for voice, left for map, right to listen. Flick up for Earth.';
+                    ? orbHelp + ' Your device has reduced motion enabled.'
+                    : orbHelp + ' Flick up for Earth.';
             };
             helpText();
             reducedMotion?.addEventListener?.('change', helpText);
