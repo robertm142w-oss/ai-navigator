@@ -51,8 +51,8 @@ jobs:
           java-version: '21'
       - name: Set up Android SDK tools
         uses: android-actions/setup-android@v3
-      - name: Install Android SDK packages
-        run: sdkmanager 'platforms;android-35' 'build-tools;35.0.0'
+        with:
+          packages: platform-tools platforms;android-35 build-tools;35.0.0
       - name: Run web regression tests
         run: node --test tests/*.cjs android-localai/web/*.test.cjs
       - run: node scripts/prepare-web.cjs
