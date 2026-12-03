@@ -289,3 +289,24 @@ test('low-light requests offer the flashlight and require a matching confirmatio
     await run('Yes');
     assert.deepEqual(actions, [true]);
 });
+
+test('transcript review lets the user correct speech before sending', async () => {
+    const { elements, requests } = loadCommands({
+        WordVoice: { stop: async () => {}, listen: async () => ({ text: 'Open camera' }) }
+    });
+    elements.get('review-speech').checked = true;
+    await elements.get('mic-btn').click();
+    assert.equal(elements.get('aiPrompt').value, 'Open camera');
+    assert.equal(elements.get('response').textContent, '');
+    elements.get('aiPrompt').value = 'Hello';
+    await elements.get('aiSend').click();
+    assert.match(elements.get('response').textContent, /^Hello/);
+    assert.deepEqual(requests, []);
+});
+
+test('bare flying statement requests clarification before using the model', async () => {
+    const { run, elements, requests } = loadCommands();
+    await run("I'm flyin'");
+    assert.match(elements.get('response').textContent, /traveling by plane/);
+    assert.deepEqual(requests, []);
+});

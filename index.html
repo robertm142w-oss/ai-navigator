@@ -322,6 +322,7 @@
             <label class="check-label"><input type="checkbox" id="ownerEnable"> Allow AI model download and local processing</label>
             <label class="check-label"><input type="checkbox" id="teamMode"> Development team mode</label>
             <label class="check-label"><input type="checkbox" id="speech-enable" checked> Read replies aloud</label>
+            <label class="check-label"><input type="checkbox" id="review-speech"> Review spoken commands before sending</label>
             <label class="check-label"><input type="checkbox" id="wake-on-launch"> Listen for “Hey The Word” once when I open the app</label>
             <p class="hint">Wake phrase testing uses a short microphone session while the app is open. Use Stop listening to end it early.</p>
             <label class="check-label"><input type="checkbox" id="compact-model"> Try smaller model download (experimental)</label>
@@ -1038,6 +1039,12 @@
         });
         const microphone = document.getElementById('mic-btn');
         const speechEnabled = document.getElementById('speech-enable');
+        const reviewSpeech = document.getElementById('review-speech');
+        const reviewSpeechKey = 'word-review-speech';
+        try { reviewSpeech.checked = localStorage.getItem(reviewSpeechKey) === 'yes'; } catch {}
+        reviewSpeech.addEventListener('change', () => {
+            try { localStorage.setItem(reviewSpeechKey, reviewSpeech.checked ? 'yes' : 'no'); } catch {}
+        });
         const settingsPanel = document.getElementById('owner-settings');
         const queuePanel = document.getElementById('queue-panel');
         const voice = window.Capacitor?.Plugins?.WordVoice;
@@ -1220,6 +1227,10 @@
             const command = commandInput.value.trim();
             if (!command) return;
             let name = command.toLowerCase().replace(/[’‘]/g, "'").replace(/[.!?]+$/, '').replace(/\s+/g, ' ');
+            if (/^i(?:'m| am) flyin(?:g|')?$/.test(name)) {
+                displayReply('Are you traveling by plane, or do you mean something else?');
+                return;
+            }
             const canConfirmFlashlight = Date.now() < flashlightOfferExpiresAt;
             flashlightOfferExpiresAt = 0;
 
@@ -1591,8 +1602,15 @@
                 }
                 if (!text?.trim()) throw new Error('No speech detected. Try again or type.');
                 voiceFace?.setTranscript(text, true);
-                voiceFace?.setState('processing');
                 commandInput.value = text;
+                if (reviewSpeech.checked) {
+                    lastVoiceResult = 'Speech ready for review';
+                    commandStatus.textContent = 'Edit the transcript if needed, then tap Send.';
+                    voiceFace?.setState('success');
+                    commandInput.focus();
+                    return;
+                }
+                voiceFace?.setState('processing');
                 lastVoiceResult = 'Speech recognized and submitted';
                 recognized = true;
             } catch (error) {
