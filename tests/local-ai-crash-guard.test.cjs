@@ -1,0 +1,135 @@
+// Assignment 011: local AI crash guard (WebView renderer killed while the model loads at 99-100%).
+const fs = require('node:fs');
+const vm = require('node:vm');
+const assert = require('node:assert/strict');
+const {test} = require('node:test');
+
+const source = fs.readFileSync(process.argv[2] || __dirname + '/../index.html', 'utf8').match(/<script>([\s\S]*)<\/script>/)[1];
+const script = new vm.Script(source);
+const MARKER = 'the-word-local-ai-in-progress-v1';
+const PAUSED = 'the-word-local-ai-paused-v1';
+
+function element() {
+  return {
+    value: '', textContent: '', checked: false, hidden: false, disabled: false,
+    dataset: {}, children: [], events: {},
+    addEventListener(name, fn) { this.events[name] = fn; },
+    append(value) { this.children.push(value); },
+    replaceChildren() { this.children = []; },
+    showModal() { this.open = true; },
+  };
+}
+
+function launch(storage, navigator = {}) {
+  const elements = new Map();
+  const workers = [];
+  const get = id => {
+    if (!elements.has(id)) elements.set(id, element());
+    return elements.get(id);
+  };
+  const env = vm.createContext({
+    document: { getElementById: get, createElement: element, body: element() },
+    window: { addEventListener() {}, Capacitor: { Plugins: {} } },
+    localStorage: {
+      getItem: key => storage.get(key) ?? null,
+      setItem: (key, val) => storage.set(key, String(val)),
+      removeItem: key => storage.delete(key),
+    },
+    navigator,
+    Blob, URL,
+    Worker: class { constructor() { this.posted = []; workers.push(this); } postMessage(m) { this.posted.push(m); } terminate() { this.terminated = true; } },
+    setTimeout: () => 0,
+    clearTimeout() {},
+  });
+  script.runInContext(env);
+  get('ownerEnable').checked = true;
+  return {
+    env, get, workers,
+    ask: () => vm.runInContext("isolatedAsk('role', 'task', () => {})", env),
+  };
+}
+
+test('successful reply clears the in-progress marker', async () => {
+  const storage = new Map();
+  const app = launch(storage);
+  const pending = app.ask();
+  assert.ok(storage.has(MARKER), 'marker set while model loads');
+  app.workers[0].onmessage({data: {progress: 100}});
+  app.workers[0].onmessage({data: {reply: 'Hello'}});
+  assert.equal(await pending, 'Hello');
+  assert.ok(!storage.has(MARKER));
+  assert.ok(!storage.has(PAUSED));
+});
+
+test('a JavaScript-level model error clears the marker and does not pause', async () => {
+  const storage = new Map();
+  const app = launch(storage);
+  const pending = app.ask();
+  app.workers[0].onmessage({data: {error: 'Aborted(). Build with -sASSERTIONS for more info.'}});
+  await assert.rejects(pending, /Aborted/);
+  assert.ok(!storage.has(MARKER));
+  assert.ok(!launch(storage).env.localAIPaused());
+});
+
+test('app killed at 99-100% pauses local AI on the next launch instead of crashing again', async () => {
+  const storage = new Map();
+  const first = launch(storage);
+  first.ask();                                   // never settles: simulates renderer/process death
+  first.workers[0].onmessage({data: {progress: 99}});
+  first.workers[0].onmessage({data: {progress: 100}});
+  assert.ok(storage.has(MARKER));
+
+  const second = launch(storage);                // relaunch after the crash
+  assert.ok(!storage.has(MARKER), 'marker consumed');
+  assert.match(JSON.parse(storage.get(PAUSED)).dtype, /^q[48]$/);
+  assert.match(second.get('aiStatus').textContent, /paused/);
+  await assert.rejects(second.ask(), /paused/);
+  assert.equal(second.workers.length, 0, 'no model load attempted while paused');
+});
+
+test('owner turning AI back on clears the pause and allows a new attempt', async () => {
+  const storage = new Map([[PAUSED, '{"dtype":"q4"}']]);
+  const app = launch(storage);
+  app.get('ownerEnable').onchange({target: {checked: true}});
+  assert.ok(!storage.has(PAUSED));
+  const pending = app.ask();
+  assert.equal(app.workers.length, 1);
+  app.workers[0].onmessage({data: {reply: 'Back'}});
+  assert.equal(await pending, 'Back');
+});
+
+test('arithmetic and device clock work with the model disabled and paused', async () => {
+  const app = launch(new Map([[PAUSED, '{"dtype":"q4"}']]));
+  app.get('ownerEnable').checked = false;
+  app.get('teamMode').checked = true;
+  for (const [command, expected] of [
+    ['What is five times five?', /^25$/],
+    ['What time is it?', /\d/],
+  ]) {
+    app.get('aiPrompt').value = command;
+    await vm.runInContext('runCommand()', app.env);
+    assert.match(app.get('response').textContent, expected);
+    assert.match(app.get('aiStatus').textContent, /AI model not loaded/);
+  }
+  assert.equal(app.workers.length, 0);
+});
+
+test('location requests use the device and handle denial without loading AI', async () => {
+  for (const allow of [true, false]) {
+    let attempts = 0;
+    const app = launch(new Map(), {geolocation: {
+      getCurrentPosition(resolve, reject) {
+        attempts++;
+        if (allow) resolve({coords: {latitude: 45.52, longitude: -122.68, accuracy: 27}});
+        else reject({message: 'Permission denied'});
+      },
+    }});
+    app.get('ownerEnable').checked = false;
+    app.get('aiPrompt').value = 'Where am I?';
+    await vm.runInContext('runCommand()', app.env);
+    assert.equal(attempts, 1);
+    assert.match(app.get('response').textContent, allow ? /45\.52000/ : /Permission denied/);
+    assert.equal(app.get('aiSend').disabled, false);
+    assert.equal(app.workers.length, 0);
+  }
+});

@@ -1,0 +1,173 @@
+name: The Word signed update APK
+# The old key can't sign (its entry holds no private key), so this no longer runs on every push.
+# Builds now come from the-word-new-install.yml. Run this by hand only if the old key is recovered.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write   # only to attach the signed APK to a private draft release
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      WORD_APP_ID: ${{ vars.WORD_APP_ID }}
+      WORD_APP_LABEL: The Word
+      INSTALLED_VERSION_CODE: ${{ vars.WORD_INSTALLED_VERSION_CODE }}
+    steps:
+      - name: Validate app identity and version
+        env:
+          EXPECTED_CERT: ${{ vars.NAVIGATOR_CERT_SHA256 }}
+        run: |
+          python3 - <<'PY'
+          import os
+          import re
+          from pathlib import Path
+
+          app_id = os.environ["WORD_APP_ID"]
+          if not re.fullmatch(r"[A-Za-z][A-Za-z0-9_]*(?:\.[A-Za-z][A-Za-z0-9_]*)+", app_id):
+              raise SystemExit("Set WORD_APP_ID to the installed The Word package.")
+          fingerprint = os.environ["EXPECTED_CERT"].strip().replace(":", "")
+          if not re.fullmatch(r"[0-9a-fA-F]{64}", fingerprint):
+              raise SystemExit("Set NAVIGATOR_CERT_SHA256 to the installed APK certificate SHA-256.")
+          baseline = os.environ["INSTALLED_VERSION_CODE"]
+          if not re.fullmatch(r"[1-9][0-9]{0,9}", baseline):
+              raise SystemExit("Set WORD_INSTALLED_VERSION_CODE to the highest installed version code.")
+          version = int(baseline) + int(os.environ["GITHUB_RUN_NUMBER"])
+          if version > 2_100_000_000:
+              raise SystemExit("Computed Android versionCode exceeds 2100000000.")
+          with Path(os.environ["GITHUB_ENV"]).open("a") as env:
+              env.write(f"WORD_VERSION_CODE={version}\n")
+          PY
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Set up Android SDK tools
+        uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools platforms;android-35 build-tools;35.0.0
+      - name: Run web regression tests
+        run: node --test tests/*.cjs android-localai/web/*.test.cjs
+      - run: node scripts/prepare-web.cjs
+      - name: Generate Capacitor Android project
+        run: |
+          npm init -y
+          npm install --save-exact @capacitor/core@7.4.3 @capacitor/cli@7.4.3 @capacitor/android@7.4.3
+          npx cap init "$WORD_APP_LABEL" "$WORD_APP_ID" --web-dir www
+          node - <<'JS'
+          const fs = require('node:fs');
+          const path = 'capacitor.config.json';
+          const config = JSON.parse(fs.readFileSync(path, 'utf8'));
+          config.server = { ...config.server, hostname: 'localhost', androidScheme: 'https' };
+          fs.writeFileSync(path, JSON.stringify(config, null, 2));
+          JS
+          npx cap add android
+          npx cap sync android
+          python3 scripts/prepare-android.py "$WORD_APP_ID"
+          python3 scripts/prepare-android-localai.py "$WORD_APP_ID"
+          python3 - <<'PY'
+          import os
+          from pathlib import Path
+          path = Path("android/app/build.gradle")
+          content = path.read_text()
+          assert "versionCode 1" in content and 'versionName "1.0"' in content
+          path.write_text(content.replace("versionCode 1", "versionCode " + os.environ["WORD_VERSION_CODE"], 1)
+              .replace('versionName "1.0"', 'versionName "1.2"', 1))
+          PY
+      - name: Build
+        run: |
+          cd android
+          chmod +x gradlew
+          ./gradlew assembleRelease testDebugUnitTest --no-daemon
+      - name: Sign with permanent key and verify certificate
+        env:
+          KEYSTORE_B64: ${{ secrets.NAVIGATOR_KEYSTORE_B64 }}
+          STORE_PASSWORD: ${{ secrets.NAVIGATOR_STORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.NAVIGATOR_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.NAVIGATOR_KEY_PASSWORD }}
+          EXPECTED_CERT: ${{ vars.NAVIGATOR_CERT_SHA256 }}
+          KEYSTORE_TYPE: ${{ vars.NAVIGATOR_KEYSTORE_TYPE || 'PKCS12' }}
+        run: |
+          set -euo pipefail
+          : "${KEYSTORE_B64:?Missing permanent keystore secret}"
+          : "${STORE_PASSWORD:?Missing store password}"
+          : "${KEY_ALIAS:?Missing key alias}"
+          : "${KEY_PASSWORD:?Missing key password}"
+          : "${EXPECTED_CERT:?Missing approved certificate fingerprint}"
+          case "$KEYSTORE_TYPE" in
+            JKS|PKCS12) ;;
+            *) echo "::error::NAVIGATOR_KEYSTORE_TYPE must be JKS or PKCS12"; exit 1 ;;
+          esac
+          umask 077
+          signer_dir=$(mktemp -d "$RUNNER_TEMP/the-word-signing.XXXXXX")
+          trap 'rm -rf "$signer_dir"' EXIT
+          clean_b64=$(printf '%s' "$KEYSTORE_B64" | tr -d '[:space:]')
+          if ! printf '%s' "$clean_b64" | base64 --decode > "$signer_dir/release.keystore" 2>/dev/null; then
+            echo "::error::NAVIGATOR_KEYSTORE_B64 is not valid base64 (${#clean_b64} characters after removing spaces). Re-copy it from the Keystore encoder page; a cut-off paste is the usual cause."
+            exit 1
+          fi
+          bt="$ANDROID_HOME/build-tools/35.0.0"
+          apk=android/app/build/outputs/apk/release/app-release-unsigned.apk
+          "$bt/zipalign" -f -P 16 4 "$apk" "$RUNNER_TEMP/aligned.apk"
+          "$bt/apksigner" sign --ks "$signer_dir/release.keystore" --ks-type "$KEYSTORE_TYPE" --ks-key-alias "$KEY_ALIAS" \
+            --ks-pass env:STORE_PASSWORD --key-pass env:KEY_PASSWORD --out "$RUNNER_TEMP/signed.apk" "$RUNNER_TEMP/aligned.apk"
+          actual=$("$bt/apksigner" verify --print-certs "$RUNNER_TEMP/signed.apk" |
+            sed -n 's/^Signer #[0-9][0-9]* certificate SHA-256 digest: //p')
+          expected=$(printf '%s' "$EXPECTED_CERT" | tr -d '[:space:]:' | tr 'A-F' 'a-f')
+          if [[ "${actual,,}" != "$expected" ]]; then
+            echo "::error::The signing key does not match the installed APK certificate."
+            exit 1
+          fi
+          mkdir -p out
+          mv "$RUNNER_TEMP/signed.apk" "out/the-word-1.2-${WORD_VERSION_CODE}.apk"
+      - name: Verify package contents
+        run: |
+          set -euo pipefail
+          bt="$ANDROID_HOME/build-tools/35.0.0"
+          apk="out/the-word-1.2-${WORD_VERSION_CODE}.apk"
+          "$bt/apksigner" verify -v --print-certs "$apk"
+          "$bt/zipalign" -c -P 16 4 "$apk"
+          "$bt/aapt" dump badging "$apk" > "$RUNNER_TEMP/word-badging.txt"
+          grep -F "application-label:'The Word'" "$RUNNER_TEMP/word-badging.txt"
+          grep -F "package: name='$WORD_APP_ID' versionCode='$WORD_VERSION_CODE'" "$RUNNER_TEMP/word-badging.txt"
+          if grep -F application-debuggable "$RUNNER_TEMP/word-badging.txt"; then
+            exit 1
+          fi
+          "$bt/aapt" dump permissions "$apk" | grep -F RECORD_AUDIO
+          unzip -p "$apk" assets/public/index.html | cmp - index.html
+          unzip -p "$apk" assets/public/orb-game.html | cmp - orb-game.html
+          unzip -p "$apk" assets/public/src/voice-face.js | cmp - src/voice-face.js
+          unzip -p "$apk" assets/public/src/the-mouth.js | cmp - src/the-mouth.js
+          unzip -p "$apk" assets/public/src/pattern-engine.js | cmp - src/pattern-engine.js
+          unzip -p "$apk" assets/public/python/pattern_team.py | cmp - python/pattern_team.py
+          unzip -l "$apk" > "$RUNNER_TEMP/word-zip-contents.txt"
+          if grep -Ei '\.(p12|jks|keystore)$' "$RUNNER_TEMP/word-zip-contents.txt"; then
+            exit 1
+          fi
+          (cd out && sha256sum ./*.apk > SHA256SUMS.txt)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: the-word-signed-update
+          path: out/
+          if-no-files-found: error
+      - name: Put the signed APK on a draft release for one-tap phone install
+        if: github.event_name != 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tag="word-update-${WORD_VERSION_CODE}"
+          # Draft releases are visible only to people with write access, so the APK is not public.
+          gh release create "$tag" out/*.apk out/SHA256SUMS.txt \
+            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --draft \
+            --title "The Word update ${WORD_VERSION_CODE}" \
+            --notes "Signed with the installed app's key. Open the .apk on your phone to update The Word."
+          echo "### Install on your phone" >> "$GITHUB_STEP_SUMMARY"
+          echo "Open GitHub → Releases → **The Word update ${WORD_VERSION_CODE}** (draft) and tap the .apk." >> "$GITHUB_STEP_SUMMARY"

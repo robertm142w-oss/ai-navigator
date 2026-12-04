@@ -1,0 +1,524 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <meta name="theme-color" content="#050814">
+  <title>Orb Trials — The Word</title>
+  <style>
+    :root {
+      --bg: #050814;
+      --panel: rgba(12, 18, 36, 0.92);
+      --text: #e8eef8;
+      --muted: #7a8ba8;
+      --accent: #4d8dff;
+      --glow: #1a2fe0;
+      --good: #3ddc84;
+      --bad: #ff4d6a;
+      --warn: #ffb020;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      height: 100%;
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      overflow: hidden;
+      user-select: none;
+      -webkit-user-select: none;
+      -webkit-tap-highlight-color: transparent;
+    }
+    #mouth {
+      position: fixed;
+      inset: 0;
+      z-index: 1;
+    }
+    /* HUD */
+    #hud {
+      position: fixed;
+      inset: 0;
+      z-index: 20;
+      pointer-events: none;
+      display: flex;
+      flex-direction: column;
+    }
+    #hud > * { pointer-events: auto; }
+    .top-bar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 14px 16px 8px;
+      background: linear-gradient(to bottom, rgba(5,8,20,0.85), transparent);
+    }
+    .stat {
+      text-align: center;
+      min-width: 72px;
+    }
+    .stat .label { font-size: 0.65rem; color: var(--muted); letter-spacing: 0.06em; text-transform: uppercase; }
+    .stat .value { font-size: 1.35rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+    .stat.combo .value { color: var(--warn); }
+    .stat.score .value { color: var(--accent); }
+    /* Prompt / instruction */
+    #prompt {
+      text-align: center;
+      padding: 8px 20px;
+      font-size: 1.15rem;
+      font-weight: 600;
+      text-shadow: 0 0 18px rgba(77,141,255,0.5);
+      min-height: 2.2em;
+      transition: color 0.15s, transform 0.15s;
+    }
+    #prompt.good { color: var(--good); transform: scale(1.05); }
+    #prompt.bad { color: var(--bad); transform: scale(0.97); }
+    #prompt.idle { color: var(--muted); font-weight: 500; font-size: 0.95rem; }
+    /* Direction arrow indicator */
+    #arrow-hint {
+      width: 64px;
+      height: 64px;
+      margin: 6px auto 0;
+      border-radius: 50%;
+      border: 2px solid rgba(77,141,255,0.35);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 1.8rem;
+      opacity: 0;
+      transform: scale(0.6);
+      transition: opacity 0.2s, transform 0.2s;
+      background: rgba(26,47,224,0.15);
+    }
+    #arrow-hint.show {
+      opacity: 1;
+      transform: scale(1);
+    }
+    /* Timer bar */
+    #timer-wrap {
+      height: 4px;
+      background: rgba(255,255,255,0.08);
+      margin: 10px 24px 0;
+      border-radius: 2px;
+      overflow: hidden;
+    }
+    #timer-bar {
+      height: 100%;
+      width: 100%;
+      background: linear-gradient(90deg, var(--accent), #00e5ff);
+      transform-origin: left;
+      transition: none;
+    }
+    /* Bottom controls */
+    .bottom {
+      margin-top: auto;
+      padding: 12px 16px 28px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      background: linear-gradient(to top, rgba(5,8,20,0.9), transparent);
+    }
+    .btn-row {
+      display: flex;
+      gap: 10px;
+    }
+    button {
+      flex: 1;
+      padding: 14px;
+      border: none;
+      border-radius: 14px;
+      font-size: 1rem;
+      font-weight: 700;
+      cursor: pointer;
+      background: #1a2538;
+      color: var(--text);
+      border: 1px solid #2a3a55;
+    }
+    button.primary {
+      background: linear-gradient(135deg, #1a2fe0, #4d8dff);
+      border: none;
+      color: #fff;
+    }
+    button:active { transform: scale(0.97); }
+    button:disabled { opacity: 0.4; }
+    /* Screens */
+    .screen {
+      position: fixed;
+      inset: 0;
+      z-index: 30;
+      background: rgba(5,8,20,0.94);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+      text-align: center;
+      gap: 12px;
+    }
+    .screen.hidden { display: none; }
+    .screen h1 {
+      font-size: 1.8rem;
+      background: linear-gradient(135deg, #4d8dff, #00e5ff);
+      -webkit-background-clip: text;
+      background-clip: text;
+      color: transparent;
+    }
+    .screen p { color: var(--muted); max-width: 320px; line-height: 1.45; font-size: 0.95rem; }
+    .screen .big-score {
+      font-size: 3rem;
+      font-weight: 800;
+      color: var(--accent);
+      font-variant-numeric: tabular-nums;
+    }
+    .how-list {
+      text-align: left;
+      color: var(--muted);
+      font-size: 0.9rem;
+      line-height: 1.6;
+      max-width: 300px;
+    }
+    .how-list strong { color: var(--text); }
+    #high-label { font-size: 0.85rem; color: var(--muted); }
+  </style>
+</head>
+<body>
+  <div id="mouth"></div>
+
+  <div id="hud">
+    <div class="top-bar">
+      <div class="stat score">
+        <div class="label">Score</div>
+        <div class="value" id="score">0</div>
+      </div>
+      <div class="stat combo">
+        <div class="label">Combo</div>
+        <div class="value" id="combo">0</div>
+      </div>
+      <div class="stat">
+        <div class="label">Lives</div>
+        <div class="value" id="lives">●●●</div>
+      </div>
+    </div>
+    <div id="prompt" class="idle">Ready</div>
+    <div id="arrow-hint"></div>
+    <div id="timer-wrap"><div id="timer-bar"></div></div>
+    <div class="bottom">
+      <div class="btn-row">
+        <button type="button" id="btn-pause">Pause</button>
+        <button type="button" id="btn-menu">Menu</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Start screen -->
+  <div id="screen-start" class="screen">
+    <h1>Orb Trials</h1>
+    <p>Command the blue horned orb. Match the gestures before time runs out. Build combos. Survive.</p>
+    <div class="how-list">
+      <div><strong>↑ Swipe up</strong> — Flip forward</div>
+      <div><strong>↓ Swipe down</strong> — Flip back</div>
+      <div><strong>← → Swipe</strong> — Spin left / right</div>
+      <div><strong>⚡ Flick up</strong> — Earth morph (rare, high points)</div>
+      <div><strong>Tap</strong> — Quick pulse</div>
+    </div>
+    <p id="high-label">High score: <span id="high-display">0</span></p>
+    <button type="button" class="primary" id="btn-start" style="max-width:220px;width:100%;margin-top:8px;">Begin Trial</button>
+    <button type="button" id="btn-back-app" style="max-width:220px;width:100%;">Back to The Word</button>
+  </div>
+
+  <!-- Game over -->
+  <div id="screen-over" class="screen hidden">
+    <h1>Trial Ended</h1>
+    <div class="big-score" id="final-score">0</div>
+    <p id="final-msg">Well fought.</p>
+    <p id="new-high" style="color:var(--good);display:none;">New high score!</p>
+    <button type="button" class="primary" id="btn-retry" style="max-width:220px;width:100%;">Try Again</button>
+    <button type="button" id="btn-over-menu" style="max-width:220px;width:100%;">Menu</button>
+  </div>
+
+  <!-- Pause -->
+  <div id="screen-pause" class="screen hidden">
+    <h1>Paused</h1>
+    <button type="button" class="primary" id="btn-resume" style="max-width:220px;width:100%;">Resume</button>
+    <button type="button" id="btn-quit" style="max-width:220px;width:100%;">Quit to Menu</button>
+  </div>
+
+  <script src="src/the-mouth.js"></script>
+  <script>
+(function () {
+  'use strict';
+
+  const $ = id => document.getElementById(id);
+  const HIGH_KEY = 'orb-trials-high-v1';
+
+  // Game config
+  const GESTURES = [
+    { id: 'up',    label: 'Swipe UP',    emoji: '↑',  points: 100 },
+    { id: 'down',  label: 'Swipe DOWN',  emoji: '↓',  points: 100 },
+    { id: 'left',  label: 'Swipe LEFT',  emoji: '←',  points: 100 },
+    { id: 'right', label: 'Swipe RIGHT', emoji: '→',  points: 100 },
+    { id: 'tap',   label: 'TAP the orb', emoji: '●',  points: 80  },
+    { id: 'flickUp', label: 'FLICK UP!', emoji: '⚡', points: 250 }
+  ];
+
+  let mouth = null;
+  let state = 'menu'; // menu | playing | paused | over
+  let score = 0;
+  let combo = 0;
+  let lives = 3;
+  let current = null;
+  let deadline = 0;
+  let timerRaf = null;
+  let nextRoundTimer;
+  let round = 0;
+  let accepting = false;
+  let high = Number(localStorage.getItem(HIGH_KEY) || 0);
+
+  $('high-display').textContent = high;
+
+  // ---------- Mouth setup ----------
+  function initMouth() {
+    if (!window.TheMouth) {
+      $('btn-start').disabled = true;
+      $('high-label').textContent = 'Orb Trials requires WebGL.';
+      return;
+    }
+    mouth = TheMouth.create('#mouth', {
+      preset: 'cobalt',
+      intro: false,
+      tilt: true,
+      haptics: true,
+      background: 'studio',
+      // Remap actions so we receive raw gesture names
+      actions: {
+        up: 'up',
+        down: 'down',
+        left: 'left',
+        right: 'right',
+        flickUp: 'earth'
+      }
+    });
+
+    if (!mouth?.gl) {
+      mouth?.destroy();
+      $('btn-start').disabled = true;
+      $('high-label').textContent = 'Orb Trials requires WebGL.';
+      return;
+    }
+
+    ['up', 'down', 'left', 'right'].forEach(gesture => {
+      mouth.on(gesture, () => onGesture(gesture));
+    });
+    mouth.on('morphstart', event => {
+      if (event.to === 'earth') onGesture('flickUp');
+    });
+    mouth.on('earth', () => mouth.toLogo());
+    mouth.on('tap', () => onGesture('tap'));
+  }
+
+  // ---------- UI helpers ----------
+  function showScreen(id) {
+    ['screen-start', 'screen-over', 'screen-pause'].forEach(s => {
+      $(s).classList.toggle('hidden', s !== id);
+    });
+  }
+  function hideScreens() {
+    ['screen-start', 'screen-over', 'screen-pause'].forEach(s => $(s).classList.add('hidden'));
+  }
+
+  function setPrompt(text, cls) {
+    const el = $('prompt');
+    el.textContent = text;
+    el.className = cls || '';
+  }
+
+  function updateHud() {
+    $('score').textContent = score;
+    $('combo').textContent = combo;
+    $('lives').textContent = '●'.repeat(Math.max(0, lives)) + '○'.repeat(Math.max(0, 3 - lives));
+  }
+
+  function timeLimitForRound() {
+    // Starts generous, tightens
+    const base = 2800;
+    const floor = 1100;
+    return Math.max(floor, base - round * 45);
+  }
+
+  function pickGesture() {
+    // Early rounds: no flick. Later: small chance of flick.
+    let pool = GESTURES.filter(g => g.id !== 'flickUp');
+    if (round > 6 && Math.random() < 0.18) {
+      pool = GESTURES; // include flick
+    }
+    if (round > 14 && Math.random() < 0.12) {
+      // occasional pure flick challenge
+      return GESTURES.find(g => g.id === 'flickUp');
+    }
+    return pool[Math.floor(Math.random() * pool.length)];
+  }
+
+  // ---------- Core loop ----------
+  function scheduleRound(delay) {
+    clearTimeout(nextRoundTimer);
+    nextRoundTimer = setTimeout(startRound, delay);
+  }
+
+  function startRound() {
+    if (state !== 'playing') return;
+    if (mouth.state !== 'logo') {
+      scheduleRound(100);
+      return;
+    }
+    current = pickGesture();
+    accepting = true;
+    const limit = timeLimitForRound();
+    deadline = performance.now() + limit;
+
+    setPrompt(current.label, '');
+    const hint = $('arrow-hint');
+    hint.textContent = current.emoji;
+    hint.classList.add('show');
+
+    // Timer bar animation
+    const bar = $('timer-bar');
+    bar.style.transition = 'none';
+    bar.style.transform = 'scaleX(1)';
+    // force reflow
+    void bar.offsetWidth;
+    bar.style.transition = 'transform ' + limit + 'ms linear';
+    bar.style.transform = 'scaleX(0)';
+
+    cancelAnimationFrame(timerRaf);
+    function tick(now) {
+      if (state !== 'playing' || !accepting) return;
+      if (now >= deadline) {
+        miss('Too slow');
+        return;
+      }
+      timerRaf = requestAnimationFrame(tick);
+    }
+    timerRaf = requestAnimationFrame(tick);
+  }
+
+  function onGesture(gestureId) {
+    if (state !== 'playing' || !accepting || !current) return;
+
+    if (gestureId === current.id) {
+      // HIT
+      accepting = false;
+      const mult = 1 + Math.min(combo, 12) * 0.15;
+      const gained = Math.round(current.points * mult);
+      score += gained;
+      combo += 1;
+      round += 1;
+      updateHud();
+      setPrompt('+' + gained + (combo > 1 ? '  ×' + combo : ''), 'good');
+      $('arrow-hint').classList.remove('show');
+
+      // brief success pause then next
+      scheduleRound(380);
+    } else {
+      // wrong gesture
+      miss('Wrong gesture');
+    }
+  }
+
+  function miss(reason) {
+    if (!accepting && state === 'playing') return;
+    accepting = false;
+    combo = 0;
+    lives -= 1;
+    updateHud();
+    setPrompt(reason || 'Miss', 'bad');
+    $('arrow-hint').classList.remove('show');
+
+    if (lives <= 0) {
+      endGame();
+      return;
+    }
+    scheduleRound(700);
+  }
+
+  function startGame() {
+    score = 0;
+    combo = 0;
+    lives = 3;
+    round = 0;
+    current = null;
+    state = 'playing';
+    updateHud();
+    hideScreens();
+    setPrompt('Get ready…', 'idle');
+    $('arrow-hint').classList.remove('show');
+    scheduleRound(600);
+  }
+
+  function endGame() {
+    state = 'over';
+    accepting = false;
+    cancelAnimationFrame(timerRaf);
+    $('final-score').textContent = score;
+    let msg = 'The orb rests.';
+    if (score >= 3000) msg = 'Master of the horns.';
+    else if (score >= 1500) msg = 'Strong trial.';
+    else if (score >= 600) msg = 'Solid effort.';
+    $('final-msg').textContent = msg;
+
+    if (score > high) {
+      high = score;
+      localStorage.setItem(HIGH_KEY, String(high));
+      $('high-display').textContent = high;
+      $('new-high').style.display = 'block';
+    } else {
+      $('new-high').style.display = 'none';
+    }
+    showScreen('screen-over');
+  }
+
+  function pause() {
+    if (state !== 'playing') return;
+    state = 'paused';
+    clearTimeout(nextRoundTimer);
+    accepting = false;
+    cancelAnimationFrame(timerRaf);
+    showScreen('screen-pause');
+  }
+
+  function resume() {
+    if (state !== 'paused') return;
+    state = 'playing';
+    hideScreens();
+    startRound();
+  }
+
+  function toMenu() {
+    state = 'menu';
+    clearTimeout(nextRoundTimer);
+    accepting = false;
+    cancelAnimationFrame(timerRaf);
+    setPrompt('Ready', 'idle');
+    $('arrow-hint').classList.remove('show');
+    showScreen('screen-start');
+  }
+
+  // ---------- Buttons ----------
+  $('btn-start').onclick = startGame;
+  $('btn-retry').onclick = startGame;
+  $('btn-pause').onclick = pause;
+  $('btn-resume').onclick = resume;
+  $('btn-quit').onclick = toMenu;
+  $('btn-menu').onclick = () => { if (state === 'playing') pause(); else toMenu(); };
+  $('btn-over-menu').onclick = toMenu;
+  $('btn-back-app').onclick = () => {
+    // Return to main app if opened from it
+    if (window.opener) window.close();
+    else window.location.href = 'index.html';
+  };
+
+  // ---------- Boot ----------
+  window.addEventListener('DOMContentLoaded', () => {
+    initMouth();
+    updateHud();
+  });
+})();
+  </script>
+</body>
+</html>
