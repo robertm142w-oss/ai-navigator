@@ -43,6 +43,9 @@
     depthMax: 2.2,           // closest it can be pulled forward
     depthReturn: true,       // drift back to rest after push/pull
     maxPixelRatio: 1.5,      // render resolution cap (battery/perf)
+    maxFps: 0,               // 0 = display rate; e.g. 30 for battery saver
+    input: 'internal',       // 'external': a controller (src/orb-stage.js) feeds pointer events via mouth.pointer
+    unit: null,              // function(cssWidth, cssHeight) -> CSS px per world unit (full-screen stage); null = min(w, h)
     actions: {               // gesture -> event name
       up: 'permissions',
       down: 'voice',
@@ -61,7 +64,7 @@
     'uniform mat3 uRot;uniform vec3 uPos;uniform float uScale;',
     'uniform float uMorph,uHorn,uGlowAmt,uGloss,uBg,uShadow;',
     'uniform vec3 uColor,uGlow;',
-    'const float FLOOR_Y=-1.3;',
+    'uniform float uUnit,uFloor;',
 
     'float smin(float a,float b,float k){float h=clamp(0.5+0.5*(b-a)/k,0.0,1.0);return mix(b,a,h)-k*h*(1.0-h);}',
     'float smax(float a,float b,float k){return -smin(-a,-b,k);}',
@@ -155,7 +158,7 @@
     '}',
 
     'void main(){',
-    '  vec2 uv=(gl_FragCoord.xy-0.5*uRes)/min(uRes.x,uRes.y);',
+    '  vec2 uv=(gl_FragCoord.xy-0.5*uRes)/uUnit;',
     '  vec3 ro=vec3(0.0,0.0,5.0);vec3 rd=normalize(vec3(uv,-1.6));',
     '  float t=-1.0;',
     '  vec3 oc=ro-uPos;float br=2.0*uScale;float b=dot(oc,rd);float c=dot(oc,oc)-br*br;float disc=b*b-c;',
@@ -167,9 +170,9 @@
     '  vec3 bg=mix(vec3(0.20),vec3(0.115),clamp(length(uv*vec2(0.9,1.1))*1.15,0.0,1.0));',
     '  float sh=0.0;',
     '  if(uShadow>0.5&&rd.y<0.0){',
-    '    float tf=(FLOOR_Y-ro.y)/rd.y;vec3 fp=ro+rd*tf;',
+    '    float tf=(uFloor-ro.y)/rd.y;vec3 fp=ro+rd*tf;',
     '    vec2 dd=(fp.xz-uPos.xz)/(uScale*1.05);',
-    '    float hgt=max(uPos.y-FLOOR_Y,0.0)/uScale;',
+    '    float hgt=max(uPos.y-uFloor,0.0)/uScale;',
     '    sh=0.6*exp(-dot(dd,dd)*1.8)*clamp(1.45-0.35*hgt,0.0,1.0);',
     '  }',
     '  if(t<0.0){',
@@ -261,6 +264,9 @@
     this.offX = new Spring(0, 70, 12);
     this.offY = new Spring(0, 70, 12);
     this.depth = new Spring(0, 40, 10);
+    // External pose (full-screen stage): added on top of the orb's own springs and animations.
+    this.pose = { x: 0, y: 0, z: 0, yaw: 0, pitch: 0, roll: 0, scale: 1, floor: null };
+    this._frameHooks = [];
 
     this._applyLook();
     this._initGL();
@@ -309,7 +315,7 @@
     gl.enableVertexAttribArray(loc);
     gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
     this.u = {};
-    var names = ['uRes', 'uTime', 'uRot', 'uPos', 'uScale', 'uMorph', 'uHorn', 'uGlowAmt', 'uGloss', 'uBg', 'uShadow', 'uColor', 'uGlow'];
+    var names = ['uRes', 'uTime', 'uRot', 'uPos', 'uScale', 'uMorph', 'uHorn', 'uGlowAmt', 'uGloss', 'uBg', 'uShadow', 'uColor', 'uGlow', 'uUnit', 'uFloor'];
     for (var i = 0; i < names.length; i++) this.u[names[i]] = gl.getUniformLocation(prog, names[i]);
     this._resize();
   };
@@ -440,6 +446,40 @@
   };
   TheMouth.prototype.setMode = function (mode) { this.mode = mode || 'idle'; }; // 'idle' | 'listening' | 'thinking'
   TheMouth.prototype.setDepth = function (z) { this.depth.t = clamp(z, this.opts.depthMin, this.opts.depthMax); };
+  // ---- full-screen stage support (used by src/orb-stage.js)
+  TheMouth.prototype.setPose = function (p) { for (var k in p) if (k in this.pose) this.pose[k] = p[k]; };
+  TheMouth.prototype.onFrame = function (fn) { this._frameHooks.push(fn); return this; };
+  // CSS px per world unit at the screen plane (perspective is applied by project/unproject)
+  TheMouth.prototype.unitPx = function () {
+    var w = this.canvas.clientWidth || 1, h = this.canvas.clientHeight || 1;
+    return this.opts.unit ? this.opts.unit(w, h) : Math.min(w, h);
+  };
+  // world (x, y, z) -> CSS px relative to the canvas, plus the orb's apparent radius at that depth
+  TheMouth.prototype.project = function (x, y, z, scale) {
+    var k = 1.6 / Math.max(0.2, 5 - z) * this.unitPx();
+    return { x: this.canvas.clientWidth / 2 + x * k, y: this.canvas.clientHeight / 2 - y * k, r: k * (scale || 1) };
+  };
+  // CSS px on the canvas -> world (x, y) on the plane at depth z
+  TheMouth.prototype.unproject = function (sx, sy, z) {
+    var k = 1.6 / Math.max(0.2, 5 - z) * this.unitPx();
+    return { x: (sx - this.canvas.clientWidth / 2) / k, y: -(sy - this.canvas.clientHeight / 2) / k };
+  };
+  TheMouth.prototype.setQuality = function (q) {
+    if (q.maxPixelRatio) this.opts.maxPixelRatio = q.maxPixelRatio;
+    if (q.maxFps != null) this.opts.maxFps = q.maxFps;
+    if (this.gl) this._resize();
+  };
+  TheMouth.prototype.tap = function () {
+    var self = this;
+    this._tween('pop', 1, 380, 'linear', 0, function () { self._anim.pop = 0; });
+    this._buzz(8);
+    this._emit('tap');
+  };
+  TheMouth.prototype.flash = function (amount) {
+    var self = this;
+    this._tween('flash', amount || 0.6, 120, 'outCubic', 0, function () { self._tween('flash', 0, 420, 'outCubic'); });
+  };
+
   TheMouth.prototype.pause = function () { this._running = false; cancelAnimationFrame(this._raf); };
   TheMouth.prototype.resume = function () {
     if (this._running || !this.gl) return;
@@ -463,7 +503,7 @@
       return Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
     }
     function down(e) {
-      c.setPointerCapture && c.setPointerCapture(e.pointerId);
+      if (o.input !== 'external' && c.setPointerCapture) c.setPointerCapture(e.pointerId);
       self._pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
       clearTimeout(self._returnTimer);
       if (self._pointers.size === 1) {
@@ -555,11 +595,20 @@
     }
     function vis() { if (document.hidden) self.pause(); else self.resume(); }
 
-    c.addEventListener('pointerdown', down);
-    c.addEventListener('pointermove', move);
-    c.addEventListener('pointerup', up);
-    c.addEventListener('pointercancel', up);
-    c.addEventListener('wheel', wheel, { passive: false });
+    var external = o.input === 'external';
+    // With external input a controller decides which touches are the orb's classic gestures and feeds them here.
+    this.pointer = { down: down, move: move, up: up };
+    this.abortGesture = function () {
+      g = null; self._pointers.clear();
+      self.yaw.t = 0; self.pitch.t = 0; self.offX.t = 0; self.offY.t = 0;
+    };
+    if (!external) {
+      c.addEventListener('pointerdown', down);
+      c.addEventListener('pointermove', move);
+      c.addEventListener('pointerup', up);
+      c.addEventListener('pointercancel', up);
+      c.addEventListener('wheel', wheel, { passive: false });
+    }
     global.addEventListener('deviceorientation', orient);
     document.addEventListener('visibilitychange', vis);
     var ro = null, onRes = function () { self._resize(); };
@@ -567,11 +616,13 @@
     else global.addEventListener('resize', onRes);
 
     this._unbind = function () {
-      c.removeEventListener('pointerdown', down);
-      c.removeEventListener('pointermove', move);
-      c.removeEventListener('pointerup', up);
-      c.removeEventListener('pointercancel', up);
-      c.removeEventListener('wheel', wheel);
+      if (!external) {
+        c.removeEventListener('pointerdown', down);
+        c.removeEventListener('pointermove', move);
+        c.removeEventListener('pointerup', up);
+        c.removeEventListener('pointercancel', up);
+        c.removeEventListener('wheel', wheel);
+      }
       global.removeEventListener('deviceorientation', orient);
       document.removeEventListener('visibilitychange', vis);
       if (ro) ro.disconnect(); else global.removeEventListener('resize', onRes);
@@ -597,6 +648,7 @@
   TheMouth.prototype._loop = function (now) {
     if (!this._running) return;
     this._raf = requestAnimationFrame(this._loop);
+    if (this.opts.maxFps > 0 && now - this._last < 1000 / this.opts.maxFps - 2) return;
     var dt = Math.min(0.05, (now - this._last) / 1000); this._last = now;
     var t = (now - this._t0) / 1000;
     this._runTweens(now);
@@ -608,14 +660,15 @@
       this._earthSpin += this._earthVel * dt;
       this._earthVel += (0.25 - this._earthVel) * Math.min(1, dt * 1.5);
     }
-    var a = this._anim, idle = this.opts.idle && !this._reduced ? 1 : 0;
-    var yaw = this.yaw.v + a.spinYaw + this._tilt.x + this._earthSpin + idle * 0.12 * Math.sin(t * 0.6);
-    var pitch = this.pitch.v + a.spinPitch + this._tilt.y + idle * 0.05 * Math.sin(t * 0.8 + 1.0);
-    var roll = idle * 0.04 * Math.sin(t * 0.7 + 2.0) * (1 - a.morph);
+    for (var h = 0; h < this._frameHooks.length; h++) { try { this._frameHooks[h](dt, now, this); } catch (e) { console.error(e); } }
+    var a = this._anim, idle = this.opts.idle && !this._reduced ? 1 : 0, P = this.pose;
+    var yaw = this.yaw.v + a.spinYaw + this._tilt.x + this._earthSpin + idle * 0.12 * Math.sin(t * 0.6) + P.yaw;
+    var pitch = this.pitch.v + a.spinPitch + this._tilt.y + idle * 0.05 * Math.sin(t * 0.8 + 1.0) + P.pitch;
+    var roll = idle * 0.04 * Math.sin(t * 0.7 + 2.0) * (1 - a.morph) + P.roll;
     var M = rotMatrix(yaw, pitch, roll);
     var pop = Math.sin(Math.PI * a.pop) * 0.08;
-    var scale = 1 + pop;
-    var px = this.offX.v, py = this.offY.v + idle * 0.05 * Math.sin(t * 1.3), pz = this.depth.v;
+    var scale = (1 + pop) * (P.scale || 1);
+    var px = this.offX.v + P.x, py = this.offY.v + idle * 0.05 * Math.sin(t * 1.3) + P.y, pz = this.depth.v + P.z;
 
     var glow = this.opts.glowAmount * (1 + 1.6 * a.flash);
     if (this.mode === 'listening') glow *= 1.2 + 0.9 * Math.sin(t * 6.0);
@@ -636,6 +689,9 @@
     gl.uniform1f(u.uShadow, this.opts.shadow ? 1 : 0);
     gl.uniform3fv(u.uColor, this._color);
     gl.uniform3fv(u.uGlow, this._glow);
+    var dprUsed = this.canvas.width / Math.max(1, this.canvas.clientWidth);
+    gl.uniform1f(u.uUnit, this.opts.unit ? this.unitPx() * dprUsed : Math.min(this.canvas.width, this.canvas.height));
+    gl.uniform1f(u.uFloor, P.floor != null ? P.floor : -1.3);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
   };
 

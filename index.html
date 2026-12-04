@@ -101,7 +101,33 @@
         .hero h1, .hero > p { pointer-events: none; }
         .hero h1 { position: absolute; top: max(1.25rem, env(safe-area-inset-top)); left: 0; right: 0; font-size: clamp(2.2rem, 9vw, 3.4rem); }
         .hero > p { position: absolute; top: calc(max(1.25rem, env(safe-area-inset-top)) + clamp(2.4rem, 9.5vw, 3.6rem)); left: 0; right: 0; margin: 0; }
-        #mouth { display: none; position: absolute; inset: 0; margin: auto; width: var(--orb); height: var(--orb); touch-action: none; }
+        /* Full-screen orb stage (src/orb-stage.js): the canvas covers the screen with a transparent background,
+           so the orb can travel anywhere, shrink into the distance, and slip past the edges with no square around it. */
+        #mouth { display: none; position: fixed; inset: 0; width: 100%; height: 100%; margin: 0; touch-action: none; }
+        /* Permissions & controls: a small fixed icon in the bottom-right corner (about 14 dp to see, 48 dp to touch). */
+        #controls-icon { position: fixed; z-index: 4; right: max(.25rem, env(safe-area-inset-right)); bottom: max(.25rem, env(safe-area-inset-bottom));
+            width: 48px; height: 48px; min-height: 48px; padding: 0; margin: 0; border: 0; border-radius: 50%; background: transparent;
+            color: var(--muted); opacity: .6; display: grid; place-items: center; box-shadow: none; -webkit-tap-highlight-color: transparent; }
+        #controls-icon svg { width: 14px; height: 14px; }
+        #controls-icon:focus-visible { outline: 2px solid var(--mint); opacity: 1; }
+        #zone-caption { position: fixed; z-index: 2; left: 50%; top: calc(max(1.25rem, env(safe-area-inset-top)) + clamp(4.6rem, 15vw, 6rem));
+            transform: translateX(-50%); margin: 0; padding: .25rem .7rem; border-radius: 1rem; font-size: .8rem; pointer-events: none;
+            background: #0008; color: var(--text, #fff); opacity: 0; transition: opacity .25s; white-space: nowrap; }
+        #zone-caption[data-show] { opacity: .92; }
+        #zone-caption:empty { display: none; }
+        .settings-group { margin: 1rem 0 .35rem; font-size: .78rem; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+        .sge-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: .3rem; margin: .5rem 0; }
+        .sge-grid button, .sge-segment button { min-height: 2.6rem; padding: .3rem; font-size: .78rem; }
+        .sge-grid button[aria-checked="true"], .sge-segment button[aria-checked="true"] { outline: 2px solid var(--mint); }
+        .sge-grid button .sge-count { display: block; font-size: .7rem; color: var(--muted); }
+        .sge-segment { display: flex; gap: .3rem; margin: .3rem 0 .6rem; }
+        .sge-segment button { flex: 1; }
+        #sge-pad { margin: .5rem 0; min-height: 6.5rem; border: 1px dashed var(--line); border-radius: 1rem; display: grid; place-items: center;
+            text-align: center; padding: .5rem; color: var(--muted); font-size: .85rem; touch-action: none; user-select: none; -webkit-user-select: none; }
+        .sge-list { list-style: none; margin: 0; padding: 0; display: grid; gap: .3rem; font-size: .85rem; }
+        .sge-list li { display: flex; gap: .5rem; align-items: center; justify-content: space-between; }
+        .sge-list li button { min-height: 2rem; padding: .2rem .6rem; font-size: .78rem; }
+        .sge-unavailable { color: var(--muted); font-style: italic; }
         body[data-mouth="on"] #mouth { display: block; }
         body:not([data-mouth="on"]) #word-emblem { position: absolute; inset: 0; margin: auto !important; width: calc(var(--orb) * .7) !important; height: calc(var(--orb) * .7); }
         .hero .voice-face { position: absolute; left: 0; right: 0; margin: 0 auto; padding-inline: 1rem;
@@ -340,25 +366,9 @@
         <dialog class="surface" id="owner-settings" aria-labelledby="permissions-title">
             <h2 id="permissions-title">Permissions &amp; controls</h2>
             <p class="hint">Android asks for microphone, location, or camera access when you use a feature that needs it.</p>
-            <label class="check-label"><input type="checkbox" id="ownerEnable"> Allow AI model download and local processing</label>
+            <h3 class="settings-group">AI processing</h3>
             <label class="check-label"><input type="checkbox" id="teamMode"> Development team mode</label>
-            <label class="check-label"><input type="checkbox" id="speech-enable" checked> Read replies aloud</label>
-            <label class="check-label"><input type="checkbox" id="review-speech"> Review spoken commands before sending</label>
-            <label class="check-label"><input type="checkbox" id="wake-on-launch"> Listen for “Hey The Word” once when I open the app</label>
-            <p class="hint">Wake phrase testing uses a short microphone session while the app is open.</p>
             <label class="check-label"><input type="checkbox" id="compact-model"> Try smaller model download (experimental)</label>
-            <p class="hint">The standard model file is about 786 MB. The experimental file is about 512 MB. AI code proposals require review.</p>
-            <div class="appearance">
-                <label class="label" for="appearance-theme">Appearance</label>
-                <select id="appearance-theme">
-                    <option value="forest">Forest</option>
-                    <option value="midnight">Midnight</option>
-                    <option value="ember">Ember</option>
-                </select>
-            </div>
-            <label class="check-label"><input type="checkbox" id="unit-feet"> Show distances in feet</label>
-            <p class="hint"><a href="orb-game.html">Play Orb Trials</a></p>
-            <button type="button" id="replay-intro" hidden>Replay opening animation</button>
             <details id="reasoning-settings">
                 <summary>Reasoning engine (Python)</summary>
                 <p class="hint">Answers “Should I…?”, “Where is…?” and “What comes after…?” from the experiences you record, using five perspectives that each see them differently.</p>
@@ -369,6 +379,16 @@
                 <input type="password" id="reasoning-key" autocomplete="off">
                 <p class="hint">A server receives your recorded experiences with each question. Use one only on a computer you control, with HTTPS if it is reachable from the internet.</p>
             </details>
+            <h3 class="settings-group">Voice interaction</h3>
+            <label class="check-label"><input type="checkbox" id="speech-enable" checked> Read replies aloud</label>
+            <label class="check-label"><input type="checkbox" id="review-speech"> Review spoken commands before sending</label>
+            <label class="check-label"><input type="checkbox" id="wake-on-launch"> Listen for “Hey The Word” once when I open the app</label>
+            <p class="hint">Wake phrase testing uses a short microphone session while the app is open.</p>
+            <h3 class="settings-group">Learning and memory</h3>
+            <div class="actions">
+                <button type="button" id="open-lessons">Manage saved lessons</button>
+                <button type="button" id="clearMemory">Clear team memory</button>
+            </div>
             <details id="device-sharing">
                 <summary>Share lessons with another phone</summary>
                 <p class="hint" id="pairing-state">Checking pairing</p>
@@ -390,11 +410,71 @@
                 </div>
                 <p class="hint" id="pairing-status" aria-live="polite"></p>
             </details>
+            <h3 class="settings-group">Navigation assistance</h3>
+            <label class="check-label"><input type="checkbox" id="unit-feet"> Show distances in feet</label>
+            <h3 class="settings-group">Local data processing</h3>
+            <label class="check-label"><input type="checkbox" id="ownerEnable"> Allow AI model download and local processing</label>
+            <p class="hint">The standard model file is about 786 MB. The experimental file is about 512 MB. AI code proposals require review.</p>
+            <h3 class="settings-group">Gesture controls</h3>
+            <label class="check-label"><input type="checkbox" id="sge-gestures" checked> Spatial gestures: spin, pinch, move the orb</label>
+            <label class="check-label"><input type="checkbox" id="sge-haptics" checked> Vibrate when a zone or command is recognized</label>
+            <label class="check-label"><input type="checkbox" id="sge-zone-labels" checked> Show the zone name when the orb moves</label>
+            <h3 class="settings-group">Automatic function selection</h3>
+            <label class="check-label"><input type="checkbox" id="sge-autorun" checked> Run a spatial command as soon as it is recognized</label>
+            <p class="hint">When off, a recognized command waits for one tap on the orb to confirm.</p>
+            <h3 class="settings-group">Spatial command customization</h3>
+            <div class="actions"><button type="button" id="open-spatial-editor">Customize spatial commands</button></div>
+            <h3 class="settings-group">Animation and performance</h3>
+            <label class="check-label"><input type="checkbox" id="sge-living" checked> Living movement: floating, hops and glances</label>
+            <label class="check-label"><input type="checkbox" id="sge-roaming" checked> Let the orb wander off-screen and come back when idle</label>
+            <div class="appearance">
+                <label class="label" for="sge-quality">Rendering</label>
+                <select id="sge-quality">
+                    <option value="auto">Automatic</option>
+                    <option value="full">Full quality</option>
+                    <option value="saver">Battery saver (lower resolution, 30 fps)</option>
+                </select>
+            </div>
+            <div class="appearance">
+                <label class="label" for="appearance-theme">Appearance</label>
+                <select id="appearance-theme">
+                    <option value="forest">Forest</option>
+                    <option value="midnight">Midnight</option>
+                    <option value="ember">Ember</option>
+                </select>
+            </div>
+            <p class="hint"><a href="orb-game.html">Play Orb Trials</a> · <a href="spatial-demo.html">Spatial engine demo</a></p>
+            <button type="button" id="replay-intro" hidden>Replay opening animation</button>
+            <h3 class="settings-group">Reset to defaults</h3>
+            <p class="hint">Restores gestures, spatial commands, orb position and display settings. Saved lessons, memory and pairing are kept.</p>
             <div class="actions">
-                <button type="button" id="clearMemory">Clear team memory</button>
-                <button type="button" id="open-lessons">Manage saved lessons</button>
+                <button type="button" id="sge-reset">Reset to defaults</button>
                 <form method="dialog"><button>Done</button></form>
             </div>
+            <p class="hint" id="sge-reset-status" aria-live="polite"></p>
+        </dialog>
+
+        <dialog class="surface" id="spatial-editor" aria-labelledby="spatial-editor-title">
+            <h2 id="spatial-editor-title">Spatial commands</h2>
+            <p class="hint">Pick where the orb is, how far away, and the gesture. Then choose what it does.</p>
+            <div class="sge-grid" id="sge-region-grid" role="radiogroup" aria-label="Position on screen"></div>
+            <div class="sge-segment" id="sge-depth" role="radiogroup" aria-label="Depth"></div>
+            <label class="label" for="sge-gesture">Gesture</label>
+            <select id="sge-gesture"></select>
+            <div id="sge-pad" tabindex="0" aria-label="Demonstrate a gesture: draw a circle or double tap here">Draw a circle or double tap here to pick the gesture</div>
+            <label class="label" for="sge-function">Function</label>
+            <select id="sge-function"></select>
+            <label class="check-label" id="sge-authorize-row" hidden><input type="checkbox" id="sge-authorize"> I authorize this sensitive action to run from a gesture</label>
+            <div class="actions">
+                <button type="button" id="sge-assign">Assign</button>
+                <button type="button" id="sge-remove">Remove</button>
+            </div>
+            <p class="hint" id="sge-editor-status" aria-live="polite"></p>
+            <h3 class="settings-group">Suggestions waiting for approval</h3>
+            <ul id="sge-proposals" class="sge-list"></ul>
+            <h3 class="settings-group">Current assignments</h3>
+            <ul id="sge-mappings" class="sge-list"></ul>
+            <form method="dialog"><button>Done</button></form>
         </dialog>
 
         <dialog class="surface" id="lessons-panel" aria-labelledby="lessons-title">
@@ -435,10 +515,16 @@
             <p class="hint" id="command-hint">Press Enter to send.</p>
         </section>
     </main>
+    <button type="button" id="controls-icon" aria-label="Permissions and controls" aria-haspopup="dialog">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h9M19 7h1M4 17h3M13 17h7"/><circle cx="16" cy="7" r="2.5"/><circle cx="10" cy="17" r="2.5"/></svg>
+    </button>
+    <p id="zone-caption" role="status" aria-live="polite"></p>
     <aside id="orb-help" aria-live="polite" aria-label="How to use the orb" hidden>
         <ul>
             <li><b>Tap</b> speak · tap again to stop · sends what you typed</li>
-            <li><b>Hold</b> task queue</li>
+            <li><b>Hold</b> task queue · <b>hold, then drag</b> move the orb anywhere</li>
+            <li data-needs-3d><b>Draw a circle</b> on the orb: run what is assigned to that spot (clockwise or counterclockwise)</li>
+            <li data-needs-3d><b>Pinch</b> push it farther · <b>spread</b> bring it closer</li>
             <li><b>Tilt down</b> show or hide the text box</li>
             <li><b>Swipe up</b> permissions &amp; controls</li>
             <li><b>Swipe left</b> map · again to start or stop navigation</li>
@@ -447,10 +533,13 @@
             <li data-needs-3d><b>Flick up</b> Earth · flick up again to come back</li>
             <li><b>Wiggle side to side</b> show this again</li>
         </ul>
+        <p>Change what each spot does in Permissions &amp; controls (corner icon) → Customize spatial commands.</p>
         <p>Try “Hello,” “Open camera,” “Should I walk or drive?” or “Show diagnostics.” Say “Resume proposal” to continue the latest saved proposal.</p>
     </aside>
     <script src="src/voice-face.js"></script>
     <script src="src/the-mouth.js"></script>
+    <script src="src/spatial-gesture-engine.js"></script>
+    <script src="src/orb-stage.js"></script>
     <script src="src/pattern-engine.js"></script>
     <script>
         let currentPos = null, compassHeading = null, useMetric = true, wakeLock = null;
@@ -1670,10 +1759,12 @@
         // While a wiggle or two-finger tap is under way, the orb's other gestures stand down.
         let orbBlockedUntil = 0;
         const orbBlocked = () => Date.now() < orbBlockedUntil;
-        function orbGestureWatcher() {
+        function orbGestureWatcher(accept) {
             const fingers = new Map();
             let wiggle, pair;
             const down = event => {
+                // On the full-screen stage, only touches that begin on the orb count.
+                if (!fingers.size && accept && !accept(event)) return;
                 fingers.set(event.pointerId, {x: event.clientX, y: event.clientY});
                 if (fingers.size === 1) {
                     wiggle = {lastX: event.clientX, dir: 0, travel: 0, turns: 0, t0: event.timeStamp, shown: false};
@@ -1722,8 +1813,8 @@
             };
             return {down, move, lift};
         }
-        function watchOrbGestures(element) {
-            const watch = orbGestureWatcher();
+        function watchOrbGestures(element, accept) {
+            const watch = orbGestureWatcher(accept);
             element.addEventListener('pointerdown', watch.down);
             element.addEventListener('pointermove', watch.move);
             element.addEventListener('pointerup', watch.lift);
@@ -1792,6 +1883,9 @@
                 event.preventDefault(); showOrbHelp();
             } else if (key === 's') {
                 event.preventDefault(); orbShare();
+            } else if ((key === ']' || key === '[' || key === '+' || key === '=' || key === '-') && spatialStage) {
+                event.preventDefault();
+                spatialStage.keyboard({']': 'spin-cw', '[': 'spin-ccw', '+': 'closer', '=': 'closer', '-': 'farther'}[key], event.isTrusted);
             } else if (key === 'e' && mouth) {
                 event.preventDefault(); mouth.state === 'earth' ? mouth.toLogo() : mouth.trigger('flickUp');
             }
@@ -1918,39 +2012,130 @@
             }
         });
 
-        // ---- The Mouth: interactive 3D logo (component from Claude Assignment 005, unchanged) ----
+        // ---- Spatial Gesture Engine (src/spatial-gesture-engine.js): command map, settings, safety rules ----
+        // Settings and assignments persist on the device (localStorage key the-word-spatial-v1).
+        const SGE = window.SpatialGestureEngine;
+        let spatial;
+        try { spatial = SGE?.createEngine({storage: localStorage}); } catch { spatial = undefined; }
+        let spatialStage;
         let mouth;
+
+        // Run one of the app's existing text commands without losing what the owner had typed.
+        async function runTextCommand(text) {
+            const draft = commandInput.value;
+            commandInput.value = text;
+            try { await runCommand(); } finally { commandInput.value = draft; }
+        }
+        // Functions a spatial gesture may run. Each calls a feature that already works in the app.
+        // Functions the app does not have yet stay listed as unavailable: they never pretend to run.
+        if (spatial) {
+            const register = (id, def) => spatial.registerFunction(id, def);
+            register('ai-conversation', {label: 'AI conversation (speak)', run: () => listenForCommand(false)});
+            register('general-assistant', {label: 'General assistant (type a request)', run: () => toggleCommand(true)});
+            register('knowledge-search', {label: 'Knowledge and memory search', available: false});
+            register('search', {label: 'Search', available: false});
+            register('experience-recall', {label: 'Experience recall (what have you learned)', run: () => runTextCommand('What have you learned')});
+            register('device-functions', {label: 'Device functions (open camera)', run: () => runTextCommand('Open camera')});
+            register('connected-device-controls', {label: 'Authorized connected-device controls', available: false, sensitive: true});
+            register('navigation-earth', {label: 'Navigation and Earth view', run: () => { openNavigation(); if (mouth?.state === 'logo') mouth.toEarth(); }});
+            register('teaching-learning', {label: 'Teaching and learning (saved lessons)', run: () => document.getElementById('open-lessons').click()});
+            register('task-queue', {label: 'Show or hide the task queue', run: () => orbHold()});
+            register('share-reply', {label: 'Share the latest reply', run: () => orbShare()});
+            register('permissions', {label: 'Permissions & controls', run: () => openPermissions()});
+            register('diagnostics', {label: 'Show diagnostics', run: () => runTextCommand('Show diagnostics')});
+            register('flashlight-on', {label: 'Flashlight on', run: () => runTextCommand('Flashlight on')});
+            register('flashlight-off', {label: 'Flashlight off', run: () => runTextCommand('Flashlight off')});
+            register('wake-listen', {label: 'Listen for “Hey The Word”', run: () => listenForCommand(true)});
+            register('return-center', {label: 'Return the orb to the center', run: () => spatialStage?.home(), available: () => !!spatialStage});
+            register('show-help', {label: 'Show gesture help', run: () => showOrbHelp()});
+        }
+
+        // ---- The Mouth: interactive 3D logo (src/the-mouth.js), now living on the whole screen ----
+        const stageReady = !!(spatial && window.OrbStage);
         try {
-            mouth = window.TheMouth?.create('#mouth', {preset: 'cobalt', background: 'transparent'});
+            mouth = window.TheMouth?.create('#mouth', {preset: 'cobalt', background: 'transparent',
+                input: stageReady ? 'external' : 'internal',
+                unit: stageReady ? (w, h) => Math.min(w * 0.8, h * 0.44, 384) : null});
         } catch { mouth = undefined; }
         if (mouth && !mouth.gl) { try { mouth.destroy?.(); } catch {} mouth = undefined; }
         for (const item of document.querySelectorAll?.('#orb-help [data-needs-3d]') || []) item.hidden = !mouth;
         if (mouth) {
             document.body.dataset.mouth = 'on';
-            mouth.on('tap', () => { if (mouth.state !== 'earth' && !orbBlocked()) orbTap(); });
+            const orbBox = document.getElementById('mouth');
+            const anyDialogOpen = () => [...document.querySelectorAll('dialog')].some(d => d.open);
+            if (stageReady) {
+                try {
+                    spatialStage = window.OrbStage.create(mouth, spatial, {
+                        element: orbBox,
+                        reducedMotion: () => !!reducedMotion?.matches,
+                        // Wandering off-screen only when nothing is going on.
+                        canRoam: () => !anyDialogOpen() && !listening && stopAI.hidden && document.body.dataset.command !== 'open'
+                            && orbHelpCard.hidden && !(document.body.dataset.voiceState) && !queuePanel.open,
+                    });
+                } catch (error) { console.error(error); spatialStage = undefined; }
+            }
+            if (spatialStage) {
+                spatialStage.on('tap', () => { if (mouth.state !== 'earth' && !orbBlocked()) orbTap(); });
+                spatialStage.on('hold', () => {
+                    if (mouth.state === 'earth' || orbBlocked()) return;
+                    orbHold();
+                });
+                spatialStage.on('lift', () => spatialBuzz(15));
+                const caption = document.getElementById('zone-caption');
+                let captionTimer;
+                function showCaption(text) {
+                    caption.textContent = text;
+                    caption.dataset.show = '';
+                    clearTimeout(captionTimer);
+                    captionTimer = setTimeout(() => { delete caption.dataset.show; }, 1800);
+                }
+                spatialStage.on('zone', ({zone, quiet}) => {
+                    if (!spatialStage.touch && spatialStage.mode !== 'rest') return;     // roaming is not a zone change
+                    if (quiet) return;
+                    mouth.flash(0.35);
+                    spatialBuzz(10);
+                    if (spatial.settings.zoneLabels) {
+                        const assigned = spatial.lookup(zone.key, 'spin-cw');
+                        const fn = assigned && spatial.functions.get(assigned);
+                        showCaption(zone.label + (fn ? ' — ↻ ' + fn.label : ''));
+                    }
+                });
+                spatialStage.on('command', result => {
+                    const label = result.label || 'This gesture';
+                    if (result.status === 'executed') { mouth.flash(0.9); spatialBuzz([12, 40, 12]); showCaption('↻ ' + label); }
+                    else if (result.status === 'unavailable') { showCaption(label + ' is not available yet'); commandStatus.textContent = label + ' is not available yet.'; }
+                    else if (result.status === 'unassigned') showCaption('Nothing assigned here · ' + spatial.zoneLabel(result.zone));
+                    else if (result.status === 'needs-confirmation') { mouth.flash(0.5); showCaption('Tap the orb to run ' + label); }
+                    else if (result.status === 'needs-authorization') showCaption(label + ' needs your authorization in Spatial commands');
+                    else if (result.status === 'failed') showCaption(label + ' could not run');
+                });
+                spatial.on('error', ({fn}) => showCaption((spatial.functions.get(fn)?.label || fn) + ' could not run'));
+                window.addEventListener?.('orientationchange', () => setTimeout(() => spatialStage?.moveTo(spatial.anchor.nx, spatial.anchor.ny), 250));
+            } else {
+                // No stage: The Mouth keeps its own input, exactly as before.
+                mouth.on('tap', () => { if (mouth.state !== 'earth' && !orbBlocked()) orbTap(); });
+                let orbPress;
+                const endOrbPress = () => { clearTimeout(orbPress?.timer); orbPress = undefined; };
+                orbBox.addEventListener('pointerdown', event => {
+                    if (!event.isPrimary) return endOrbPress();
+                    endOrbPress();
+                    orbPress = {x: event.clientX, y: event.clientY, timer: setTimeout(() => {
+                        orbPress = undefined;
+                        if (mouth.state === 'earth' || orbBlocked()) return;
+                        try { navigator.vibrate?.(25); } catch {}
+                        orbHold();
+                    }, 550)};
+                });
+                orbBox.addEventListener('pointermove', event => {
+                    if (orbPress && Math.hypot(event.clientX - orbPress.x, event.clientY - orbPress.y) > 12) endOrbPress();
+                });
+                orbBox.addEventListener('pointerup', endOrbPress);
+                orbBox.addEventListener('pointercancel', endOrbPress);
+            }
             for (const [name, direction] of [['permissions', 'up'], ['voice', 'down'], ['map', 'left'], ['listen', 'right']]) {
                 mouth.on(name, () => { if (!orbBlocked()) orbSwipe[direction](); });
             }
-            // Hold: the component has no long-press event, so watch the press on its container.
-            const orbBox = document.getElementById('mouth');
-            watchOrbGestures(orbBox);
-            let orbPress;
-            const endOrbPress = () => { clearTimeout(orbPress?.timer); orbPress = undefined; };
-            orbBox.addEventListener('pointerdown', event => {
-                if (!event.isPrimary) return endOrbPress();
-                endOrbPress();
-                orbPress = {x: event.clientX, y: event.clientY, timer: setTimeout(() => {
-                    orbPress = undefined;
-                    if (mouth.state === 'earth' || orbBlocked()) return;
-                    try { navigator.vibrate?.(25); } catch {}
-                    orbHold();
-                }, 550)};
-            });
-            orbBox.addEventListener('pointermove', event => {
-                if (orbPress && Math.hypot(event.clientX - orbPress.x, event.clientY - orbPress.y) > 12) endOrbPress();
-            });
-            orbBox.addEventListener('pointerup', endOrbPress);
-            orbBox.addEventListener('pointercancel', endOrbPress);
+            watchOrbGestures(orbBox, spatialStage ? event => spatialStage.hit(event.clientX, event.clientY) : undefined);
             orbBox.addEventListener('contextmenu', event => event.preventDefault());
             mouth.on('earth', () => {
                 try { history.pushState({theWordEarth: true}, ''); } catch {}
@@ -1970,6 +2155,183 @@
             };
             if (typeof MutationObserver === 'function') new MutationObserver(syncMouthMode).observe(document.body, {attributes: true, attributeFilter: ['data-voice-state', 'data-word-state']});
             syncMouthMode();
+        }
+
+        function spatialBuzz(pattern) {
+            if (!spatial?.settings.haptics) return;
+            try { navigator.vibrate?.(pattern); } catch {}
+        }
+
+        // ---- Permissions & controls: corner icon and the spatial settings ----
+        document.getElementById('controls-icon')?.addEventListener('click', openPermissions);
+        if (spatial) {
+            const toggles = {'sge-gestures': 'gestures', 'sge-haptics': 'haptics', 'sge-zone-labels': 'zoneLabels',
+                'sge-autorun': 'autoRun', 'sge-living': 'living', 'sge-roaming': 'roaming'};
+            const quality = document.getElementById('sge-quality');
+            const syncSpatialSettings = () => {
+                for (const [id, key] of Object.entries(toggles)) document.getElementById(id).checked = !!spatial.settings[key];
+                quality.value = spatial.settings.quality;
+            };
+            for (const [id, key] of Object.entries(toggles)) {
+                document.getElementById(id).addEventListener('change', event => spatial.setSetting(key, event.target.checked));
+            }
+            quality.addEventListener('change', () => spatial.setSetting('quality', quality.value));
+            spatial.on('settings', syncSpatialSettings);
+            syncSpatialSettings();
+            document.getElementById('sge-reset').addEventListener('click', () => {
+                spatial.resetToDefaults();
+                document.getElementById('sge-reset-status').textContent = 'Gestures, spatial commands and display settings are back to their defaults.';
+            });
+            setupSpatialEditor();
+        }
+
+        // ---- Spatial command editor: choose a position, depth and gesture, then a function ----
+        function setupSpatialEditor() {
+            const dialog = document.getElementById('spatial-editor');
+            const grid = document.getElementById('sge-region-grid');
+            const depthRow = document.getElementById('sge-depth');
+            const gestureSelect = document.getElementById('sge-gesture');
+            const fnSelect = document.getElementById('sge-function');
+            const status = document.getElementById('sge-editor-status');
+            const authorizeRow = document.getElementById('sge-authorize-row');
+            const authorize = document.getElementById('sge-authorize');
+            const pad = document.getElementById('sge-pad');
+            const pick = {region: 'center', depth: 'middle'};
+            const regionButtons = spatial.regionIds().map(id => {
+                const b = document.createElement('button');
+                b.type = 'button'; b.dataset.region = id; b.setAttribute('role', 'radio');
+                b.addEventListener('click', () => { pick.region = id; render(); });
+                grid.append(b);
+                return b;
+            });
+            const depthButtons = spatial.depths.map(level => {
+                const b = document.createElement('button');
+                b.type = 'button'; b.dataset.depth = level.id; b.textContent = level.label; b.setAttribute('role', 'radio');
+                b.addEventListener('click', () => { pick.depth = level.id; render(); });
+                depthRow.append(b);
+                return b;
+            });
+            for (const g of spatial.gestures) gestureSelect.append(new Option(g.label, g.id));
+            gestureSelect.addEventListener('change', render);
+            fnSelect.addEventListener('change', render);
+            const zoneKey = () => spatial.zoneKey(pick.region, pick.depth);
+            function render() {
+                const fns = spatial.listFunctions();
+                const keep = fnSelect.value;
+                fnSelect.replaceChildren(...fns.map(f => {
+                    const o = new Option(f.label + (f.available ? '' : ' (not available yet)') + (f.sensitive ? ' · sensitive' : ''), f.id);
+                    o.disabled = !f.available;
+                    return o;
+                }));
+                const current = spatial.lookup(zoneKey(), gestureSelect.value);
+                fnSelect.value = current || keep || fns.find(f => f.available)?.id || '';
+                for (const b of regionButtons) {
+                    const n = spatial.listMappings().filter(m => m.zone.startsWith(b.dataset.region + ':')).length;
+                    b.setAttribute('aria-checked', String(b.dataset.region === pick.region));
+                    b.innerHTML = '';
+                    b.append(spatial.regionLabel(b.dataset.region));
+                    const c = document.createElement('span'); c.className = 'sge-count'; c.textContent = n ? n + ' set' : '—';
+                    b.append(c);
+                }
+                for (const b of depthButtons) b.setAttribute('aria-checked', String(b.dataset.depth === pick.depth));
+                const f = spatial.functions.get(fnSelect.value);
+                authorizeRow.hidden = !f?.sensitive;
+                authorize.checked = !!f?.sensitive && spatial.authorized.has(f.id);
+                status.textContent = current
+                    ? spatial.zoneLabel(zoneKey()) + ' · ' + gestureSelect.selectedOptions[0]?.text + ': ' + (spatial.functions.get(current)?.label || current) + (spatial.isAvailable(current) ? '' : ' (not available yet)')
+                    : spatial.zoneLabel(zoneKey()) + ' · ' + gestureSelect.selectedOptions[0]?.text + ': nothing assigned';
+                renderLists();
+            }
+            function renderLists() {
+                const list = document.getElementById('sge-mappings');
+                list.replaceChildren(...spatial.listMappings().map(m => {
+                    const li = document.createElement('li');
+                    const text = document.createElement('span');
+                    text.textContent = spatial.zoneLabel(m.zone) + ' · ' + (spatial.gestures.find(g => g.id === m.gesture)?.label || m.gesture) + ' → ' + m.label;
+                    if (!m.available) { text.className = 'sge-unavailable'; text.textContent += ' (not available yet)'; }
+                    const edit = document.createElement('button');
+                    edit.type = 'button'; edit.textContent = 'Edit';
+                    edit.addEventListener('click', () => {
+                        [pick.region, pick.depth] = m.zone.split(':'); gestureSelect.value = m.gesture; render();
+                        dialog.scrollTo?.({top: 0, behavior: 'smooth'});
+                    });
+                    li.append(text, edit);
+                    return li;
+                }));
+                const proposals = document.getElementById('sge-proposals');
+                const items = spatial.listProposals();
+                proposals.replaceChildren(...(items.length ? items.map(p => {
+                    const li = document.createElement('li');
+                    const text = document.createElement('span');
+                    text.textContent = spatial.zoneLabel(p.zone) + ' · ' + p.gesture + ' → ' + (spatial.functions.get(p.fn)?.label || p.fn) + (p.reason ? ' — ' + p.reason : '');
+                    const yes = document.createElement('button'); yes.type = 'button'; yes.textContent = 'Approve';
+                    yes.addEventListener('click', event => {
+                        if (!event.isTrusted) return;
+                        const r = spatial.approveProposal(p.id, {confirmedByUser: true, authorizeSensitive: p.sensitive && authorize.checked});
+                        status.textContent = r.ok ? 'Suggestion approved.' : r.reason === 'needs-authorization'
+                            ? 'This suggestion uses a sensitive function. Tick the authorization box first.' : 'Could not approve: ' + r.reason;
+                        render();
+                    });
+                    const no = document.createElement('button'); no.type = 'button'; no.textContent = 'Reject';
+                    no.addEventListener('click', () => { spatial.rejectProposal(p.id); render(); });
+                    li.append(text, yes, no);
+                    return li;
+                }) : [Object.assign(document.createElement('li'), {textContent: 'None'})]));
+            }
+            authorizeRow.addEventListener('change', event => {
+                const f = spatial.functions.get(fnSelect.value);
+                if (!f?.sensitive) return;
+                if (authorize.checked && event.isTrusted) spatial.authorize(f.id, {confirmedByUser: true}); else spatial.revoke(f.id);
+            });
+            document.getElementById('sge-assign').addEventListener('click', event => {
+                if (!event.isTrusted && event.detail !== 0) return;
+                const fn = fnSelect.value;
+                if (!fn) return;
+                const f = spatial.functions.get(fn);
+                if (f?.sensitive && !authorize.checked) { status.textContent = 'Tick the authorization box to use a sensitive action.'; return; }
+                spatial.assign(zoneKey(), gestureSelect.value, fn, 'owner');
+                render();
+                status.textContent = 'Saved. ' + status.textContent;
+            });
+            document.getElementById('sge-remove').addEventListener('click', () => { spatial.remove(zoneKey(), gestureSelect.value); render(); });
+            // "Demonstrate": draw the gesture on the pad and the editor selects it.
+            const padRec = SGE.createRecognizer();
+            const padEvent = (type, e) => {
+                const r = pad.getBoundingClientRect();
+                for (const g of padRec.handle({type, id: e.pointerId, x: e.clientX - r.left, y: e.clientY - r.top, t: e.timeStamp, trusted: e.isTrusted})) {
+                    const key = g.type === 'spin' ? (g.direction === 'cw' ? 'spin-cw' : 'spin-ccw') : g.type === 'double-tap' ? 'double-tap' : null;
+                    if (key) { gestureSelect.value = key; pad.textContent = 'Recognized: ' + gestureSelect.selectedOptions[0].text; render(); }
+                }
+            };
+            pad.addEventListener('pointerdown', e => { pad.setPointerCapture?.(e.pointerId); padEvent('down', e); });
+            pad.addEventListener('pointermove', e => padEvent('move', e));
+            pad.addEventListener('pointerup', e => padEvent('up', e));
+            pad.addEventListener('pointercancel', e => padEvent('cancel', e));
+            document.getElementById('open-spatial-editor').addEventListener('click', () => {
+                const z = spatial.zone?.key?.split(':');
+                if (z) [pick.region, pick.depth] = z;
+                render();
+                if (!dialog.open) dialog.showModal();
+            });
+            spatial.on('mappings', () => { if (dialog.open) render(); });
+            spatial.on('proposals', () => { if (dialog.open) renderLists(); });
+        }
+
+        // Interface for the future AI learning engine: it may read state and PROPOSE mappings.
+        // Proposals take effect only after the owner approves them in Spatial commands.
+        if (spatial) {
+            window.TheWordSpatial = Object.freeze({
+                version: 1,
+                getState: () => ({...spatial.getState(), stage: spatialStage?.getState() || null, rendering: !!mouth?._running}),
+                listFunctions: () => spatial.listFunctions(),
+                listMappings: () => spatial.listMappings(),
+                zones: () => spatial.zoneKeys(),
+                gestures: () => spatial.gestures.map(g => ({...g})),
+                proposeMapping: (proposal, meta) => spatial.proposeMapping(proposal, {source: meta?.source || 'ai'}),
+                listProposals: () => spatial.listProposals(),
+                roam: () => !!spatialStage?.roam(),     // play the off-screen excursion now (animation only)
+                on: (name, fn) => { if (['zone', 'command', 'mappings', 'proposals', 'settings'].includes(name)) spatial.on(name, fn); },
+            });
         }
     </script>
 </body>

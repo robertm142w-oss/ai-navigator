@@ -9,16 +9,16 @@ for (const marker of ['id="aiPrompt"','id="teamMode"','id="clearMemory"']) {
 const target = path.join(root, 'www');
 fs.mkdirSync(target, {recursive:true});
 fs.copyFileSync(source,path.join(target,'index.html'));
-const orbGame = path.join(root, 'orb-game.html');
-if (fs.existsSync(orbGame)) {
-  fs.copyFileSync(orbGame, path.join(target, 'orb-game.html'));
+for (const page of ['orb-game.html', 'spatial-demo.html']) {
+  const file = path.join(root, page);
+  if (fs.existsSync(file)) fs.copyFileSync(file, path.join(target, page));
 }
 const assets = path.join(target, 'assets');
 fs.mkdirSync(assets, {recursive:true});
 fs.copyFileSync(path.join(root, 'assets', 'compass-emblem.webp'), path.join(assets, 'compass-emblem.webp'));
 const modules = path.join(target, 'src');
 fs.mkdirSync(modules, {recursive:true});
-for (const file of ['commander-workflow.js', 'device-pairing.js', 'lesson-sharing.js', 'voice-face.js', 'the-mouth.js', 'pattern-engine.js']) {
+for (const file of ['commander-workflow.js', 'device-pairing.js', 'lesson-sharing.js', 'voice-face.js', 'the-mouth.js', 'pattern-engine.js', 'spatial-gesture-engine.js', 'orb-stage.js']) {
   fs.copyFileSync(path.join(root, 'src', file), path.join(modules, file));
 }
 // The reasoning engine's Python source, run in the app by Pyodide (src/pattern-engine.js).
