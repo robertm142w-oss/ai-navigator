@@ -43,6 +43,11 @@
     depthMax: 2.2,           // closest it can be pulled forward
     depthReturn: true,       // drift back to rest after push/pull
     maxPixelRatio: 1.5,      // render resolution cap (battery/perf)
+    look: 'classic',         // 'classic' or 'evolved' (energy veins, iridescence, electricity in the mouth)
+    energy: 1.0,             // strength of the evolved energy effects
+    inputElement: null,      // element that receives touches (default: the canvas)
+    unitElement: null,       // element whose width is one "orb unit" (default: the canvas's shorter side)
+    fpsCap: 0,               // 0 = display rate; e.g. 30 for battery saving
     actions: {               // gesture -> event name
       up: 'permissions',
       down: 'voice',
@@ -60,6 +65,7 @@
     'uniform vec2 uRes;uniform float uTime;',
     'uniform mat3 uRot;uniform vec3 uPos;uniform float uScale;',
     'uniform float uMorph,uHorn,uGlowAmt,uGloss,uBg,uShadow;',
+    'uniform float uUnit,uLook,uEnergy;',
     'uniform vec3 uColor,uGlow;',
     'const float FLOOR_Y=-1.3;',
 
@@ -155,7 +161,7 @@
     '}',
 
     'void main(){',
-    '  vec2 uv=(gl_FragCoord.xy-0.5*uRes)/min(uRes.x,uRes.y);',
+    '  vec2 uv=(gl_FragCoord.xy-0.5*uRes)/uUnit;',
     '  vec3 ro=vec3(0.0,0.0,5.0);vec3 rd=normalize(vec3(uv,-1.6));',
     '  float t=-1.0;',
     '  vec3 oc=ro-uPos;float br=2.0*uScale;float b=dot(oc,rd);float c=dot(oc,oc)-br*br;float disc=b*b-c;',
@@ -199,6 +205,14 @@
     '  col+=alb*0.25*max(n.y*0.5+0.5,0.0)*ao;',
     '  col+=env*fre*mix(0.15,0.7,gloss)*ao*(1.0-0.6*em);',
     '  col+=vec3(spe)*ao;',
+    '  float ev=uLook*(1.0-m);',
+    '  if(ev>0.0){',
+    '    vec3 film=0.5+0.5*cos(6.2832*(fre*1.4+vec3(0.0,0.33,0.67))+uTime*0.15);',
+    '    col+=mix(film,uGlow,0.45)*fre*0.32*ev*ao;',
+    '    float vn=noise(lp*3.6+vec3(0.0,uTime*0.35,uTime*0.21));',
+    '    float vein=smoothstep(0.045,0.0,abs(vn-0.5))*smoothstep(0.2,0.6,noise(lp*1.3-vec3(uTime*0.5)));',
+    '    col+=uGlow*vein*0.55*uEnergy*ev*(1.0-step(faceAt(lp),-0.01));',
+    '  }',
     '  float fl=faceAt(lp);',
     '  float lm=1.0-m;',
     // inside of the carved face is shadowed
@@ -206,7 +220,22 @@
     '  col*=mix(1.0,0.13,inside);',
     // glowing rim around the face opening
     '  float edge=exp(-abs(fl)*45.0)*smoothstep(0.30,0.85,lp.z)*lm;',
-    '  col+=uGlow*edge*0.55*uGlowAmt;',
+    '  float pulse=1.0+uLook*0.7*sin(atan(lp.y,lp.x)*3.0-uTime*4.0*uEnergy);',
+    '  col+=uGlow*edge*0.55*uGlowAmt*pulse;',
+    '  if(uLook>0.5&&inside>0.0){',
+    '    vec2 q=lp.xy;float bolts=0.0;',
+    '    for(int i=0;i<3;i++){',
+    '      float fi=float(i);',
+    '      float yy=0.02-fi*0.11+0.10*(noise(vec3(q.x*5.0,uTime*3.2*uEnergy+fi*7.1,fi))-0.5)',
+    '              +0.045*(noise(vec3(q.x*19.0,uTime*11.0+fi*3.3,fi+4.0))-0.5);',
+    '      float dd=abs(q.y-yy);',
+    '      float on=smoothstep(0.30,0.55,noise(vec3(uTime*9.0+fi*5.7,fi,1.0)));',
+    '      bolts+=(exp(-dd*110.0)+0.22*exp(-dd*20.0))*on;',
+    '    }',
+    '    vec3 hot=mix(uGlow,vec3(1.0),0.55);',
+    '    col+=hot*bolts*inside*uEnergy*1.6;',
+    '    col+=uGlow*inside*0.10*uEnergy*(0.7+0.3*sin(uTime*13.0));',
+    '  }',
     '  col+=uGlow*fre*0.18*uGlowAmt*lm;',
     // Earth atmosphere
     '  col+=vec3(0.15,0.40,1.0)*pow(1.0-max(dot(n,V),0.0),2.2)*0.9*em;',
@@ -261,7 +290,11 @@
     this.offX = new Spring(0, 70, 12);
     this.offY = new Spring(0, 70, 12);
     this.depth = new Spring(0, 40, 10);
-
+    this.roll = new Spring(0, 70, 11);
+    // Externally driven placement (Spatial Gesture Engine): world offset and rotation added each frame.
+    this.base = { x: 0, y: 0, z: 0, yaw: 0, pitch: 0, roll: 0 };
+    this._frameHooks = [];
+    this._claimed = false;   // an external recognizer owns the current touch (drag / spin)
     this._applyLook();
     this._initGL();
     if (!this.gl) return;
@@ -309,7 +342,7 @@
     gl.enableVertexAttribArray(loc);
     gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
     this.u = {};
-    var names = ['uRes', 'uTime', 'uRot', 'uPos', 'uScale', 'uMorph', 'uHorn', 'uGlowAmt', 'uGloss', 'uBg', 'uShadow', 'uColor', 'uGlow'];
+    var names = ['uRes', 'uTime', 'uRot', 'uPos', 'uScale', 'uMorph', 'uHorn', 'uGlowAmt', 'uGloss', 'uBg', 'uShadow', 'uColor', 'uGlow', 'uUnit', 'uLook', 'uEnergy'];
     for (var i = 0; i < names.length; i++) this.u[names[i]] = gl.getUniformLocation(prog, names[i]);
     this._resize();
   };
@@ -322,6 +355,25 @@
       this.canvas.width = w; this.canvas.height = h;
       this.gl.viewport(0, 0, w, h);
     }
+    this._dpr = this.canvas.clientWidth ? w / this.canvas.clientWidth : dpr;
+    var ue = this.opts.unitElement;
+    var unitCss = ue && ue.clientWidth ? ue.clientWidth : Math.min(this.canvas.clientWidth, this.canvas.clientHeight);
+    this.unitCss = Math.max(1, unitCss);
+    this._unit = Math.max(1, unitCss * this._dpr);
+  };
+  /** Viewport in CSS px plus the orb unit, for the Spatial Gesture Engine's camera maths. */
+  TheMouth.prototype.view = function () {
+    return { width: this.canvas.clientWidth, height: this.canvas.clientHeight, unit: this.unitCss || 1 };
+  };
+  /** Current world placement of the orb (after springs and base offsets). */
+  TheMouth.prototype.placement = function () { return this._placement || { x: 0, y: 0, z: 0, scale: 1 }; };
+  TheMouth.prototype.setBase = function (b) { for (var k in b) if (k in this.base && isFinite(b[k])) this.base[k] = b[k]; };
+  TheMouth.prototype.onFrame = function (fn) { this._frameHooks.push(fn); return this; };
+  TheMouth.prototype.claimGesture = function () { this._claimed = true; this.offX.t = 0; this.offY.t = 0; this.yaw.t = 0; this.pitch.t = 0; };
+  TheMouth.prototype.setRoll = function (r) { this.roll.t = r; };
+  TheMouth.prototype.setLook = function (look) { this.opts.look = look === 'evolved' ? 'evolved' : 'classic'; };
+  TheMouth.prototype.setQuality = function (maxPixelRatio, fpsCap) {
+    this.opts.maxPixelRatio = maxPixelRatio; this.opts.fpsCap = fpsCap || 0; this._resize();
   };
 
   // ---------------------------------------------------------------- events
@@ -438,6 +490,11 @@
     if (color) this.opts.color = color; if (glow) this.opts.glow = glow; if (gloss != null) this.opts.gloss = gloss;
     this._applyLook();
   };
+  /** Brief glow pulse (feedback when a spatial command is recognized). */
+  TheMouth.prototype.flash = function (strength) {
+    var self = this;
+    this._tween('flash', strength || 0.6, 120, 'outCubic', 0, function () { self._tween('flash', 0, 450, 'outCubic'); });
+  };
   TheMouth.prototype.setMode = function (mode) { this.mode = mode || 'idle'; }; // 'idle' | 'listening' | 'thinking'
   TheMouth.prototype.setDepth = function (z) { this.depth.t = clamp(z, this.opts.depthMin, this.opts.depthMax); };
   TheMouth.prototype.pause = function () { this._running = false; cancelAnimationFrame(this._raf); };
@@ -455,9 +512,13 @@
 
   // ---------------------------------------------------------------- input
   TheMouth.prototype._bind = function () {
-    var self = this, c = this.canvas, o = this.opts;
+    var self = this, o = this.opts, c = o.inputElement || this.canvas;
     var g = null; // current gesture
 
+    function pinchAngle() {
+      var pts = Array.from(self._pointers.values());
+      return Math.atan2(pts[1].y - pts[0].y, pts[1].x - pts[0].x);
+    }
     function pinchDist() {
       var pts = Array.from(self._pointers.values());
       return Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
@@ -469,7 +530,7 @@
       if (self._pointers.size === 1) {
         g = { x0: e.clientX, y0: e.clientY, t0: performance.now(), pinch: false, samples: [{ x: e.clientX, y: e.clientY, t: performance.now() }] };
       } else if (self._pointers.size === 2 && g) {
-        g.pinch = true; g.pd = pinchDist(); self.depth.k = 60; self.depth.c = 12;
+        g.pinch = true; g.pd = pinchDist(); g.pa = pinchAngle(); self.depth.k = 60; self.depth.c = 12;
       }
     }
     function move(e) {
@@ -479,6 +540,11 @@
         var d = pinchDist();
         self.setDepth(self.depth.t + (d - g.pd) * 0.014);
         g.pd = d;
+        if (o.inputElement) { // spatial mode: twisting two fingers rolls the orb
+          var ang = pinchAngle(), da = ang - g.pa;
+          if (da > Math.PI) da -= 2 * Math.PI; else if (da < -Math.PI) da += 2 * Math.PI;
+          self.roll.t -= da; g.pa = ang;
+        }
         self._emit('depth', { depth: self.depth.t });
         return;
       }
@@ -490,6 +556,8 @@
         var last = g.samples[g.samples.length - 2];
         if (last) self._earthSpin += (e.clientX - last.x) * 0.008;
         self.pitch.t = clamp(dy * 0.004, -0.6, 0.6);
+      } else if (self.state === 'logo' && self._claimed) {
+        // drag / spin belongs to the Spatial Gesture Engine
       } else if (self.state === 'logo') {
         self.yaw.t = clamp(dx * 0.006, -1.1, 1.1);
         self.pitch.t = clamp(dy * 0.006, -1.0, 1.0);
@@ -502,9 +570,11 @@
       self._pointers.delete(e.pointerId);
       if (self._pointers.size > 0) return;
       self.yaw.t = 0; self.pitch.t = 0; self.offX.t = 0; self.offY.t = 0;
+      var claimed = self._claimed; self._claimed = false;
       if (!g) return;
       var gg = g; g = null;
-      if (gg.pinch) { scheduleReturn(); return; }
+      if (gg.pinch) { self._emit('pinchend', { depth: self.depth.t }); scheduleReturn(); return; }
+      if (claimed) return;
       var dx = e.clientX - gg.x0, dy = e.clientY - gg.y0, dist = Math.hypot(dx, dy);
       var s0 = gg.samples[0], s1 = gg.samples[gg.samples.length - 1];
       var dt = Math.max(1, s1.t - s0.t);
@@ -517,7 +587,7 @@
         return;
       }
       if (self.state !== 'logo') return;
-      if (dist < 12 && elapsed < 350) {
+      if (dist < 12 && elapsed < 350 && e.type !== 'pointercancel') {
         self._tween('pop', 1, 380, 'linear', 0, function () { self._anim.pop = 0; });
         self._buzz(8);
         self._emit('tap');
@@ -597,33 +667,44 @@
   TheMouth.prototype._loop = function (now) {
     if (!this._running) return;
     this._raf = requestAnimationFrame(this._loop);
+    if (this.opts.fpsCap && now - this._last < 1000 / this.opts.fpsCap - 2) return;
     var dt = Math.min(0.05, (now - this._last) / 1000); this._last = now;
     var t = (now - this._t0) / 1000;
     this._runTweens(now);
     // sub-step springs for stability
     for (var i = 0; i < 2; i++) {
       this.yaw.step(dt / 2); this.pitch.step(dt / 2); this.offX.step(dt / 2); this.offY.step(dt / 2); this.depth.step(dt / 2);
+      this.roll.step(dt / 2);
     }
+    for (var h = 0; h < this._frameHooks.length; h++) { try { this._frameHooks[h](dt, now); } catch (e) { console.error(e); } }
+    var B = this.base;
     if (this.state === 'earth') {
       this._earthSpin += this._earthVel * dt;
       this._earthVel += (0.25 - this._earthVel) * Math.min(1, dt * 1.5);
     }
     var a = this._anim, idle = this.opts.idle && !this._reduced ? 1 : 0;
-    var yaw = this.yaw.v + a.spinYaw + this._tilt.x + this._earthSpin + idle * 0.12 * Math.sin(t * 0.6);
-    var pitch = this.pitch.v + a.spinPitch + this._tilt.y + idle * 0.05 * Math.sin(t * 0.8 + 1.0);
-    var roll = idle * 0.04 * Math.sin(t * 0.7 + 2.0) * (1 - a.morph);
+    var yaw = this.yaw.v + a.spinYaw + this._tilt.x + this._earthSpin + idle * 0.12 * Math.sin(t * 0.6) + B.yaw;
+    var pitch = this.pitch.v + a.spinPitch + this._tilt.y + idle * 0.05 * Math.sin(t * 0.8 + 1.0) + B.pitch;
+    var roll = idle * 0.04 * Math.sin(t * 0.7 + 2.0) * (1 - a.morph) + this.roll.v + B.roll;
     var M = rotMatrix(yaw, pitch, roll);
     var pop = Math.sin(Math.PI * a.pop) * 0.08;
     var scale = 1 + pop;
-    var px = this.offX.v, py = this.offY.v + idle * 0.05 * Math.sin(t * 1.3), pz = this.depth.v;
+    var px = this.offX.v + B.x, py = this.offY.v + idle * 0.05 * Math.sin(t * 1.3) + B.y;
+    var pz = Math.min(3.2, this.depth.v + B.z);
+    this._placement = { x: px, y: py, z: pz, scale: scale };
 
     var glow = this.opts.glowAmount * (1 + 1.6 * a.flash);
+    var evolved = this.opts.look === 'evolved' ? 1 : 0;
+    var energy = this.opts.energy * (this.mode === 'listening' ? 1.8 : this.mode === 'thinking' ? 1.4 : 0.85) * (1 + 1.5 * a.flash);
     if (this.mode === 'listening') glow *= 1.2 + 0.9 * Math.sin(t * 6.0);
     else if (this.mode === 'thinking') glow *= 1.0 + 0.6 * Math.sin(t * 2.5);
 
     var gl = this.gl, u = this.u;
     gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT);
     gl.uniform2f(u.uRes, this.canvas.width, this.canvas.height);
+    gl.uniform1f(u.uUnit, this._unit || Math.min(this.canvas.width, this.canvas.height));
+    gl.uniform1f(u.uLook, evolved);
+    gl.uniform1f(u.uEnergy, energy);
     gl.uniform1f(u.uTime, t);
     gl.uniformMatrix3fv(u.uRot, false, new Float32Array(M)); // column-major of M^T == row-major M (inverse rotation)
     gl.uniform3f(u.uPos, px, py, pz);

@@ -451,6 +451,8 @@
     </aside>
     <script src="src/voice-face.js"></script>
     <script src="src/the-mouth.js"></script>
+    <script src="src/spatial-gesture-engine.js"></script>
+    <script src="src/spatial-orb.js"></script>
     <script src="src/pattern-engine.js"></script>
     <script>
         let currentPos = null, compassHeading = null, useMetric = true, wakeLock = null;
@@ -1919,15 +1921,54 @@
         });
 
         // ---- The Mouth: interactive 3D logo (component from Claude Assignment 005, unchanged) ----
-        let mouth;
+        // Full-screen spatial orb (src/spatial-gesture-engine.js + src/spatial-orb.js): the whole screen is the
+        // orb's 3D world; position, depth and deliberate gestures choose what runs. Falls back to the centered orb.
+        let mouth, spatial, spatialParts;
         try {
-            mouth = window.TheMouth?.create('#mouth', {preset: 'cobalt', background: 'transparent'});
+            if (window.TheMouth && window.WordSpatial && window.WordSpatialOrb) spatialParts = window.WordSpatialOrb.prepare();
+        } catch { spatialParts = undefined; }
+        try {
+            mouth = window.TheMouth?.create('#mouth', {preset: 'cobalt', background: 'transparent',
+                ...(spatialParts ? {inputElement: spatialParts.hit, unitElement: spatialParts.home, look: 'evolved'} : {})});
         } catch { mouth = undefined; }
         if (mouth && !mouth.gl) { try { mouth.destroy?.(); } catch {} mouth = undefined; }
+        if (spatialParts && !mouth) { delete document.body.dataset.spatial; spatialParts.hit.remove?.(); spatialParts = undefined; }
         for (const item of document.querySelectorAll?.('#orb-help [data-needs-3d]') || []) item.hidden = !mouth;
         if (mouth) {
             document.body.dataset.mouth = 'on';
-            mouth.on('tap', () => { if (mouth.state !== 'earth' && !orbBlocked()) orbTap(); });
+            if (spatialParts) {
+                try {
+                    const prefill = text => { commandInput.value = text; toggleCommand(true); };
+                    spatial = window.WordSpatialOrb.attach({
+                        mouth, Spatial: window.WordSpatial, storage: window.localStorage, reducedMotion,
+                        openPermissions, settingsDialog: settingsPanel,
+                        isBusy: () => !!(listening || document.body.dataset.voiceState || document.body.dataset.wordState === 'working' ||
+                            settingsPanel.open || document.querySelector('dialog[open]')),
+                        // Real handlers only. Functions without one are reported as not available, never simulated.
+                        functions: [
+                            {id: 'conversation', label: 'AI conversation', available: () => true, run: () => listenForCommand(false)},
+                            {id: 'assistant', label: 'General assistant', available: () => true, run: () => toggleCommand(true)},
+                            {id: 'memory-search', label: 'Knowledge and memory search', available: () => true,
+                                run: () => prefill('Where is ')},
+                            {id: 'search', label: 'Search', available: () => false},
+                            {id: 'experience-recall', label: 'Experience recall', available: () => false},
+                            {id: 'device', label: 'Device functions', available: () => !!deviceTools,
+                                run: () => { commandInput.placeholder = 'Device: “flashlight on”, “open camera”…'; toggleCommand(true); }},
+                            {id: 'connected-devices', label: 'Authorized connected-device controls', sensitive: true, available: () => false},
+                            {id: 'navigation', label: 'Navigation and Earth view', available: () => true,
+                                run: () => { openNavigation(); if (mouth.state === 'logo') mouth.toEarth(); }},
+                            {id: 'teaching', label: 'Teaching and learning', available: () => true,
+                                run: () => document.getElementById('open-lessons').click()}
+                        ]
+                    });
+                    window.WordSpatialAPI = {propose: spatial.propose, position: spatial.position, mappings: spatial.mappings,
+                        functions: spatial.functions, onCommand: spatial.onCommand};
+                } catch (error) { console.error('Spatial orb unavailable', error); spatial = undefined; }
+            }
+            mouth.on('tap', () => {
+                if (mouth.state === 'earth' || orbBlocked()) return;
+                if (spatial) spatial.handleTap(orbTap); else orbTap();
+            });
             for (const [name, direction] of [['permissions', 'up'], ['voice', 'down'], ['map', 'left'], ['listen', 'right']]) {
                 mouth.on(name, () => { if (!orbBlocked()) orbSwipe[direction](); });
             }
