@@ -114,7 +114,7 @@ def main(argv=None):
         sys.exit("Give a token of at least 12 characters: --token ... (or set WORD_PATTERN_TOKEN).")
     engine = load_engine()
     server = ThreadingHTTPServer((a.host, a.port), make_handler(engine, a.token, set(a.origin)))
-    print(f"The Word reasoning server on http://{a.host}:{a.port}  (Ctrl+C to stop)")
+    print(f"The Word reasoning server on http://{a.host}:{a.port}  (Ctrl+C to stop)", flush=True)
     try:
         server.serve_forever()
     except KeyboardInterrupt:
