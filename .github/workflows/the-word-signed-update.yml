@@ -1,7 +1,7 @@
 name: The Word signed update APK
+# The old key can't sign (its entry holds no private key), so this no longer runs on every push.
+# Builds now come from the-word-new-install.yml. Run this by hand only if the old key is recovered.
 on:
-  push:
-    branches: [main, codex/word-repair]
   workflow_dispatch:
 
 permissions:
@@ -145,6 +145,8 @@ jobs:
           unzip -p "$apk" assets/public/orb-game.html | cmp - orb-game.html
           unzip -p "$apk" assets/public/src/voice-face.js | cmp - src/voice-face.js
           unzip -p "$apk" assets/public/src/the-mouth.js | cmp - src/the-mouth.js
+          unzip -p "$apk" assets/public/src/pattern-engine.js | cmp - src/pattern-engine.js
+          unzip -p "$apk" assets/public/python/pattern_team.py | cmp - python/pattern_team.py
           unzip -l "$apk" > "$RUNNER_TEMP/word-zip-contents.txt"
           if grep -Ei '\.(p12|jks|keystore)$' "$RUNNER_TEMP/word-zip-contents.txt"; then
             exit 1

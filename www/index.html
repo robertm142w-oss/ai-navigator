@@ -359,6 +359,16 @@
             <label class="check-label"><input type="checkbox" id="unit-feet"> Show distances in feet</label>
             <p class="hint"><a href="orb-game.html">Play Orb Trials</a></p>
             <button type="button" id="replay-intro" hidden>Replay opening animation</button>
+            <details id="reasoning-settings">
+                <summary>Reasoning engine (Python)</summary>
+                <p class="hint">Answers “Should I…?”, “Where is…?” and “What comes after…?” from the experiences you record, using five perspectives that each see them differently.</p>
+                <label class="check-label"><input type="checkbox" id="reasoning-download"> Allow downloading Python when first needed (about 10 MB from cdn.jsdelivr.net). It then runs on this phone and your experiences stay here.</label>
+                <label class="label" for="reasoning-server">Or use your own reasoning server (optional)</label>
+                <input type="url" id="reasoning-server" inputmode="url" autocomplete="off" placeholder="http://192.168.1.20:8765">
+                <label class="label" for="reasoning-key">Server key (the thinking key)</label>
+                <input type="password" id="reasoning-key" autocomplete="off">
+                <p class="hint">A server receives your recorded experiences with each question. Use one only on a computer you control, with HTTPS if it is reachable from the internet.</p>
+            </details>
             <details id="device-sharing">
                 <summary>Share lessons with another phone</summary>
                 <p class="hint" id="pairing-state">Checking pairing</p>
@@ -437,10 +447,11 @@
             <li data-needs-3d><b>Flick up</b> Earth · flick up again to come back</li>
             <li><b>Wiggle side to side</b> show this again</li>
         </ul>
-        <p>Try “Hello,” “Open camera,” or “Show diagnostics.” Say “Resume proposal” to continue the latest saved proposal.</p>
+        <p>Try “Hello,” “Open camera,” “Should I walk or drive?” or “Show diagnostics.” Say “Resume proposal” to continue the latest saved proposal.</p>
     </aside>
     <script src="src/voice-face.js"></script>
     <script src="src/the-mouth.js"></script>
+    <script src="src/pattern-engine.js"></script>
     <script>
         let currentPos = null, compassHeading = null, useMetric = true, wakeLock = null;
         const arrowContainer = document.getElementById('arrow-container'), statusDiv = document.getElementById('status'), staleWarning = document.getElementById('stale-warning');
@@ -1085,6 +1096,67 @@
         reviewSpeech.addEventListener('change', () => {
             try { localStorage.setItem(reviewSpeechKey, reviewSpeech.checked ? 'yes' : 'no'); } catch {}
         });
+        // ---- Reasoning engine: python/pattern_team.py, run on the phone through Pyodide (only with the
+        // owner's permission to download it) or on a server the owner runs (tools/pattern_server.py). ----
+        const reasoningDownload = document.getElementById('reasoning-download');
+        const reasoningServer = document.getElementById('reasoning-server');
+        const reasoningKey = document.getElementById('reasoning-key');
+        const reasoningSettingsKey = 'the-word-reasoning-settings-v1';
+        try {
+            const saved = JSON.parse(localStorage.getItem(reasoningSettingsKey) || '{}');
+            reasoningDownload.checked = saved.allowDownload === true;
+            reasoningServer.value = typeof saved.serverUrl === 'string' ? saved.serverUrl : '';
+            reasoningKey.value = typeof saved.token === 'string' ? saved.token : '';
+        } catch { /* start with everything off */ }
+        function reasoningSettings() {
+            const serverUrl = (reasoningServer.value || '').trim();
+            return {
+                allowDownload: reasoningDownload.checked === true,
+                serverUrl: /^https?:\/\/[^\s]+$/i.test(serverUrl) ? serverUrl : '',
+                token: (reasoningKey.value || '').trim()
+            };
+        }
+        function saveReasoningSettings() {
+            try { localStorage.setItem(reasoningSettingsKey, JSON.stringify(reasoningSettings())); } catch {}
+        }
+        for (const field of [reasoningDownload, reasoningServer, reasoningKey]) field.addEventListener('change', saveReasoningSettings);
+        let reasoningEngine;
+        function getReasoningEngine() {
+            if (!reasoningEngine && window.PatternEngine) {
+                reasoningEngine = window.PatternEngine.createPatternEngine({
+                    storage: localStorage,
+                    settings: reasoningSettings,
+                    loadScript: src => new Promise((resolve, reject) => {
+                        const script = document.createElement('script');
+                        script.src = src;
+                        script.crossOrigin = 'anonymous';
+                        script.onload = resolve;
+                        script.onerror = () => reject(new Error('Python could not be downloaded. Check the internet connection and try again.'));
+                        document.head.appendChild(script);
+                    })
+                });
+            }
+            return reasoningEngine;
+        }
+        async function runReasoning(task) {
+            const engine = getReasoningEngine();
+            if (!engine) {
+                displayReply('The reasoning engine is not part of this build.');
+                return;
+            }
+            commandStatus.textContent = task.kind === 'decide' ? 'Thinking…' : 'Working…';
+            document.body.dataset.wordState = 'working';
+            try {
+                const { output, summary } = await engine.handle(task);
+                commandOutput.textContent = output;
+                commandStatus.textContent = 'Ready';
+                speakReply(summary);
+            } catch (error) {
+                displayReply(error?.message || 'The reasoning engine could not answer.');
+            } finally {
+                delete document.body.dataset.wordState;
+            }
+        }
         const settingsPanel = document.getElementById('owner-settings');
         const queuePanel = document.getElementById('queue-panel');
         const voice = window.Capacitor?.Plugins?.WordVoice;
@@ -1369,7 +1441,7 @@
                 return;
             }
             if (/^(help|commands|what can you do)$/.test(name)) {
-                displayReply('Try “Check the difference between 10 and 7 is 9”, “Show diagnostics”, “Open permissions”, “Open camera”, “Flashlight on”, “Draft calendar event: Call Robert”, “Show task queue”, “Share reply”, “Resume proposal”, “Reflect on a decision”, or “Propose an improvement: make task summaries shorter”.');
+                displayReply('Try “Check the difference between 10 and 7 is 9”, “Show diagnostics”, “Open permissions”, “Open camera”, “Flashlight on”, “Draft calendar event: Call Robert”, “Show task queue”, “Share reply”, “Resume proposal”, “Reflect on a decision”, “Should I walk or drive?”, “Record: walked to work went well”, “Remember the desk is left of the door”, “Train perspectives”, or “Propose an improvement: make task summaries shorter”.');
                 return;
             }
             if (/^(open |show )?(settings|owner controls|permissions)$/.test(name)) {
@@ -1431,6 +1503,11 @@
                 const subject = command.replace(/^reflect(?:\s+on)?\s*/i, '').trim();
                 displayReply((subject ? 'Consider: ' + subject + '\n\n' : '') +
                     'Take a moment to reflect.\n1. What did I experience?\n2. How might someone else have experienced the same moment?\n3. What action would care for both of us?');
+                return;
+            }
+            const reasoningTask = window.PatternEngine?.commandToTask?.(command);
+            if (reasoningTask) {
+                await runReasoning(reasoningTask);
                 return;
             }
             if (commandButton.disabled) return;

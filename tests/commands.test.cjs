@@ -3,7 +3,7 @@ const { readFileSync } = require('node:fs');
 const { test } = require('node:test');
 const vm = require('node:vm');
 
-function loadCommands(plugins = {}, storage = new Map(), reducedMotion = false) {
+function loadCommands(plugins = {}, storage = new Map(), reducedMotion = false, windowExtras = {}) {
     const html = readFileSync('index.html', 'utf8');
     const start = html.indexOf('        const commandInput');
     const helperStart = html.indexOf('        function checkIntegerDifference');
@@ -15,7 +15,7 @@ function loadCommands(plugins = {}, storage = new Map(), reducedMotion = false) 
     let active = false;
     let shared;
     const context = vm.createContext({
-        window: { Capacitor: { Plugins: plugins }, matchMedia: () => ({matches: reducedMotion}) },
+        window: { Capacitor: { Plugins: plugins }, matchMedia: () => ({matches: reducedMotion}), ...windowExtras },
         navigator: { share: async payload => { shared = payload; } },
         localStorage: {
             getItem: key => storage.get(key) ?? null,
@@ -379,4 +379,40 @@ test('bare flying statement requests clarification before using the model', asyn
     await run("I'm flyin'");
     assert.match(elements.get('response').textContent, /traveling by plane/);
     assert.deepEqual(requests, []);
+});
+
+test('reasoning questions go to the reasoning engine with the owner\'s settings, and other commands do not', async () => {
+    const fs = require('node:fs');
+    const mod = { exports: {} };
+    new Function('module', fs.readFileSync('src/pattern-engine.js', 'utf8'))(mod);
+    const handled = [];
+    let seenSettings;
+    const PatternEngine = {
+        commandToTask: mod.exports.commandToTask,
+        createPatternEngine: options => ({
+            async handle(task) {
+                handled.push(task);
+                seenSettings = options.settings();
+                return { output: 'DECISION: YES — “walk” fits.', summary: 'YES — “walk” fits.' };
+            }
+        })
+    };
+    const storage = new Map([['the-word-reasoning-settings-v1', JSON.stringify({allowDownload: true, serverUrl: 'javascript:alert(1)', token: 'k'})]]);
+    const { run, elements, requests } = loadCommands({}, storage, false, { PatternEngine });
+    await run('Should I walk or drive?');
+    assert.deepEqual(handled, [{kind: 'decide', question: 'Should I walk or drive?'}]);
+    assert.equal(elements.get('response').textContent, 'DECISION: YES — “walk” fits.');
+    assert.equal(seenSettings.allowDownload, true);
+    assert.equal(seenSettings.serverUrl, '', 'only http(s) server addresses are used');
+    await run('Remember the desk is left of the door');
+    assert.equal(handled[1].kind, 'fact');
+    await run('Hello');
+    assert.equal(handled.length, 2);
+    assert.deepEqual(requests, []);
+});
+
+test('without the reasoning engine loaded, questions still reach the AI as before', async () => {
+    const { run, requestsText } = loadCommands();
+    await run('Should I walk or drive?');
+    assert.deepEqual(requestsText, ['Should I walk or drive?']);
 });
