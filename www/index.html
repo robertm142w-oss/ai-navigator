@@ -427,6 +427,14 @@
             <h3 class="settings-group">Animation and performance</h3>
             <label class="check-label"><input type="checkbox" id="sge-living" checked> Living movement: floating, hops and glances</label>
             <label class="check-label"><input type="checkbox" id="sge-roaming" checked> Let the orb wander off-screen and come back when idle</label>
+            <div class="appearance" id="orb-version-row">
+                <label class="label" for="orb-version">Orb version</label>
+                <select id="orb-version">
+                    <option value="a">A — Spatial stage (default)</option>
+                    <option value="b">B — Spatial orb with energy</option>
+                </select>
+            </div>
+            <p class="hint">Both versions move over the whole screen and keep every gesture. B adds the evolved look with electricity in the mouth. Changing this reloads the screen; your other settings stay.</p>
             <div class="appearance">
                 <label class="label" for="sge-quality">Rendering</label>
                 <select id="sge-quality">
@@ -540,6 +548,10 @@
     <script src="src/the-mouth.js"></script>
     <script src="src/spatial-gesture-engine.js"></script>
     <script src="src/orb-stage.js"></script>
+    <!-- Orb version B (the owner picks A or B in Permissions & controls): its own renderer copy and engine. -->
+    <script src="src/orb-b/the-mouth.js"></script>
+    <script src="src/orb-b/spatial-gesture-engine.js"></script>
+    <script src="src/orb-b/spatial-orb.js"></script>
     <script src="src/pattern-engine.js"></script>
     <script>
         let currentPos = null, compassHeading = null, useMetric = true, wakeLock = null;
@@ -2051,12 +2063,24 @@
         }
 
         // ---- The Mouth: interactive 3D logo (src/the-mouth.js), now living on the whole screen ----
-        const stageReady = !!(spatial && window.OrbStage);
+        // Orb version: A = spatial stage (src/orb-stage.js), B = spatial orb with energy (src/orb-b/). The owner picks.
+        const orbVersionKey = 'theword.orbVersion.v1';
+        let orbVersion = 'a';
+        try { orbVersion = localStorage.getItem(orbVersionKey) === 'b' ? 'b' : 'a'; } catch {}
+        let orbB;   // version B parts: {parts, api}
+        const useB = orbVersion === 'b' && !!(spatial && window.TheMouthB && window.WordSpatial && window.WordSpatialOrb);
+        if (useB) { try { orbB = {parts: window.WordSpatialOrb.prepare()}; } catch { orbB = undefined; } }
+        const stageReady = !orbB && !!(spatial && window.OrbStage);
         try {
-            mouth = window.TheMouth?.create('#mouth', {preset: 'cobalt', background: 'transparent',
-                input: stageReady ? 'external' : 'internal',
-                unit: stageReady ? (w, h) => Math.min(w * 0.8, h * 0.44, 384) : null});
+            mouth = orbB
+                ? window.TheMouthB.create('#mouth', {preset: 'cobalt', background: 'transparent',
+                    inputElement: orbB.parts.hit, unitElement: orbB.parts.home, look: 'evolved'})
+                : window.TheMouth?.create('#mouth', {preset: 'cobalt', background: 'transparent',
+                    input: stageReady ? 'external' : 'internal',
+                    unit: stageReady ? (w, h) => Math.min(w * 0.8, h * 0.44, 384) : null});
         } catch { mouth = undefined; }
+        if (orbB && !(mouth && mouth.gl)) { delete document.body.dataset.spatial; orbB.parts.hit.remove?.(); orbB = undefined; }
+        document.body.dataset.orbVersion = orbB ? 'b' : 'a';
         if (mouth && !mouth.gl) { try { mouth.destroy?.(); } catch {} mouth = undefined; }
         for (const item of document.querySelectorAll?.('#orb-help [data-needs-3d]') || []) item.hidden = !mouth;
         if (mouth) {
@@ -2112,8 +2136,41 @@
                 spatial.on('error', ({fn}) => showCaption((spatial.functions.get(fn)?.label || fn) + ' could not run'));
                 window.addEventListener?.('orientationchange', () => setTimeout(() => spatialStage?.moveTo(spatial.anchor.nx, spatial.anchor.ny), 250));
             } else {
-                // No stage: The Mouth keeps its own input, exactly as before.
-                mouth.on('tap', () => { if (mouth.state !== 'earth' && !orbBlocked()) orbTap(); });
+                // Version B, or no stage: The Mouth keeps its own tap / hold input, exactly as before.
+                if (orbB) {
+                    try {
+                        // B runs the same functions as A (same handlers), under B's own ids for the default map.
+                        const idsB = {'ai-conversation': 'conversation', 'general-assistant': 'assistant', 'knowledge-search': 'memory-search',
+                            'device-functions': 'device', 'connected-device-controls': 'connected-devices',
+                            'navigation-earth': 'navigation', 'teaching-learning': 'teaching'};
+                        const functionsB = [...spatial.functions.values()].filter(f => f.id !== 'return-center').map(f => ({
+                            id: idsB[f.id] || f.id, label: f.label, sensitive: !!f.sensitive,
+                            available: () => spatial.isAvailable(f.id), run: ctx => f.run(ctx)}));
+                        orbB.api = window.WordSpatialOrb.attach({
+                            mouth, Spatial: window.WordSpatial, storage: window.localStorage, reducedMotion,
+                            openPermissions, settingsDialog: settingsPanel, settingsIcon: false,
+                            sectionBefore: document.getElementById('orb-version-row'),
+                            isBusy: () => !!(listening || document.body.dataset.voiceState || document.body.dataset.wordState === 'working' ||
+                                anyDialogOpen()),
+                            functions: functionsB
+                        });
+                        window.WordSpatialAPI = {propose: orbB.api.propose, position: orbB.api.position, mappings: orbB.api.mappings,
+                            functions: orbB.api.functions, onCommand: orbB.api.onCommand};
+                        // Version A's own spatial controls do nothing while B is active: hide them.
+                        for (const id of ['sge-gestures', 'sge-haptics', 'sge-zone-labels', 'sge-autorun', 'sge-living', 'sge-roaming', 'sge-quality', 'open-spatial-editor', 'sge-reset'])
+                            document.getElementById(id)?.closest('label, .appearance, .actions')?.setAttribute('hidden', '');
+                        for (const h of document.querySelectorAll('#owner-settings h3.settings-group'))
+                            if (/^(Gesture controls|Automatic function selection|Spatial command customization|Reset to defaults)$/.test(h.textContent.trim())) {
+                                h.hidden = true;
+                                for (let n = h.nextElementSibling; n && n.tagName !== 'H3'; n = n.nextElementSibling)
+                                    if (!n.contains(document.getElementById('orb-version'))) n.hidden = true;
+                            }
+                    } catch (error) { console.error('Orb version B unavailable', error); orbB.api = undefined; }
+                }
+                mouth.on('tap', () => {
+                    if (mouth.state === 'earth' || orbBlocked()) return;
+                    if (orbB?.api) orbB.api.handleTap(orbTap); else orbTap();
+                });
                 let orbPress;
                 const endOrbPress = () => { clearTimeout(orbPress?.timer); orbPress = undefined; };
                 orbBox.addEventListener('pointerdown', event => {
@@ -2164,6 +2221,14 @@
 
         // ---- Permissions & controls: corner icon and the spatial settings ----
         document.getElementById('controls-icon')?.addEventListener('click', openPermissions);
+        const orbVersionSelect = document.getElementById('orb-version');
+        if (orbVersionSelect) {
+            orbVersionSelect.value = document.body.dataset.orbVersion || 'a';
+            orbVersionSelect.addEventListener('change', () => {
+                try { localStorage.setItem('theword.orbVersion.v1', orbVersionSelect.value === 'b' ? 'b' : 'a'); } catch {}
+                location.reload();
+            });
+        }
         if (spatial) {
             const toggles = {'sge-gestures': 'gestures', 'sge-haptics': 'haptics', 'sge-zone-labels': 'zoneLabels',
                 'sge-autorun': 'autoRun', 'sge-living': 'living', 'sge-roaming': 'roaming'};
