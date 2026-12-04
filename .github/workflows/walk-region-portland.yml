@@ -1,0 +1,59 @@
+name: Walk region Portland
+# Builds The Word's offline Portland walking package from OpenStreetMap (ODbL) data
+# and measures it. Free: uses the public Geofabrik extract and a standard runner.
+on:
+  workflow_dispatch:
+  push:
+    branches: [assignment/claude-offline-walking]
+    paths:
+      - scripts/build-walk-region.py
+      - scripts/walk-benchmark.cjs
+      - src/walk-core.js
+      - .github/workflows/walk-region-portland.yml
+permissions:
+  contents: read
+env:
+  BBOX_LONLAT: "-122.84,45.43,-122.47,45.65"   # osmium order: minLon,minLat,maxLon,maxLat
+  BBOX_LATLON: "45.43,-122.84,45.65,-122.47"
+  DECLINATION: "14.6"                          # degrees east; verify at ngdc.noaa.gov before release
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Walking tests (synthetic data)
+        run: node --test tests/walk.test.cjs
+      - name: Install osmium
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq osmium-tool
+      - name: Download Oregon extract
+        run: |
+          curl -fsSL -o oregon.osm.pbf https://download.geofabrik.de/north-america/us/oregon-latest.osm.pbf
+          curl -fsSL -o oregon.osm.pbf.md5 https://download.geofabrik.de/north-america/us/oregon-latest.osm.pbf.md5
+          sed -i 's/oregon-latest/oregon/' oregon.osm.pbf.md5 && md5sum -c oregon.osm.pbf.md5
+          osmium fileinfo -e -g header.option.osmosis_replication_timestamp oregon.osm.pbf | tee osm-timestamp.txt
+      - name: Clip Portland and keep walking, address and place data
+        run: |
+          osmium extract -b "$BBOX_LONLAT" --strategy complete_ways oregon.osm.pbf -o portland.osm.pbf
+          osmium tags-filter portland.osm.pbf w/highway nw/addr:housenumber nw/name -o portland-walk.osm.pbf
+          osmium cat portland-walk.osm.pbf -o portland-walk.osm
+          ls -lh portland.osm.pbf portland-walk.osm
+      - name: Build package
+        run: |
+          mkdir -p out
+          /usr/bin/time -v python3 scripts/build-walk-region.py portland-walk.osm out/portland.walk.json \
+            --id portland --name Portland --bbox "$BBOX_LATLON" --declination "$DECLINATION" 2> build-log.txt || { cat build-log.txt; exit 1; }
+          grep -E '^\{|Maximum resident|Elapsed' build-log.txt
+      - name: Measure
+        run: |
+          node scripts/walk-benchmark.cjs out/portland.walk.json 300 | tee out/portland-benchmark.json
+          cp osm-timestamp.txt out/
+          printf 'Map data (c) OpenStreetMap contributors, ODbL 1.0. https://www.openstreetmap.org/copyright\n' > out/ATTRIBUTION.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: the-word-walk-portland
+          path: out/
+          if-no-files-found: error
