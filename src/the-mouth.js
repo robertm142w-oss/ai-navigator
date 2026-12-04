@@ -64,7 +64,7 @@
     'uniform mat3 uRot;uniform vec3 uPos;uniform float uScale;',
     'uniform float uMorph,uHorn,uGlowAmt,uGloss,uBg,uShadow;',
     'uniform vec3 uColor,uGlow;',
-    'uniform float uUnit,uFloor;',
+    'uniform float uUnit,uFloor,uLens;',
 
     'float smin(float a,float b,float k){float h=clamp(0.5+0.5*(b-a)/k,0.0,1.0);return mix(b,a,h)-k*h*(1.0-h);}',
     'float smax(float a,float b,float k){return -smin(-a,-b,k);}',
@@ -159,12 +159,12 @@
 
     'void main(){',
     '  vec2 uv=(gl_FragCoord.xy-0.5*uRes)/uUnit;',
-    '  vec3 ro=vec3(0.0,0.0,5.0);vec3 rd=normalize(vec3(uv,-1.6));',
+    '  vec3 ro=vec3(0.0,0.0,5.0*uLens);vec3 rd=normalize(vec3(uv,-1.6*uLens));',
     '  float t=-1.0;',
     '  vec3 oc=ro-uPos;float br=2.0*uScale;float b=dot(oc,rd);float c=dot(oc,oc)-br*br;float disc=b*b-c;',
     '  if(disc>0.0){',
     '    float sq=sqrt(disc);float tt=max(-b-sq,0.0);float tmax=-b+sq;',
-    '    for(int i=0;i<110;i++){float d=map(ro+rd*tt);if(d<0.0007*tt){t=tt;break;}tt+=d*0.9;if(tt>tmax)break;}',
+    '    for(int i=0;i<110;i++){float d=map(ro+rd*tt);if(d<0.0007*tt/uLens){t=tt;break;}tt+=d*0.9;if(tt>tmax)break;}',
     '  }',
     // backdrop + floor shadow (display space)
     '  vec3 bg=mix(vec3(0.20),vec3(0.115),clamp(length(uv*vec2(0.9,1.1))*1.15,0.0,1.0));',
@@ -315,7 +315,7 @@
     gl.enableVertexAttribArray(loc);
     gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
     this.u = {};
-    var names = ['uRes', 'uTime', 'uRot', 'uPos', 'uScale', 'uMorph', 'uHorn', 'uGlowAmt', 'uGloss', 'uBg', 'uShadow', 'uColor', 'uGlow', 'uUnit', 'uFloor'];
+    var names = ['uRes', 'uTime', 'uRot', 'uPos', 'uScale', 'uMorph', 'uHorn', 'uGlowAmt', 'uGloss', 'uBg', 'uShadow', 'uColor', 'uGlow', 'uUnit', 'uFloor', 'uLens'];
     for (var i = 0; i < names.length; i++) this.u[names[i]] = gl.getUniformLocation(prog, names[i]);
     this._resize();
   };
@@ -679,7 +679,12 @@
     gl.uniform2f(u.uRes, this.canvas.width, this.canvas.height);
     gl.uniform1f(u.uTime, t);
     gl.uniformMatrix3fv(u.uRot, false, new Float32Array(M)); // column-major of M^T == row-major M (inverse rotation)
-    gl.uniform3f(u.uPos, px, py, pz);
+    // Full-screen stage: a longer lens (camera and depth both scaled by k) keeps the orb round near the
+    // screen edges, e.g. in landscape. Apparent size and position are unchanged: 1.6k / (5k - zk) = 1.6 / (5 - z).
+    var lens = 1;
+    if (this.opts.unit) lens = Math.max(1, Math.max(this.canvas.clientWidth, this.canvas.clientHeight) / 2 / this.unitPx() / 0.75);
+    gl.uniform1f(u.uLens, lens);
+    gl.uniform3f(u.uPos, px, py, pz * lens);
     gl.uniform1f(u.uScale, scale);
     gl.uniform1f(u.uMorph, a.morph);
     gl.uniform1f(u.uHorn, a.horn);

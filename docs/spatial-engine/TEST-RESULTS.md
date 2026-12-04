@@ -1,6 +1,6 @@
 # Test results: full-screen orb and Spatial Gesture Engine
 
-Run on 2026-12-04 in a Linux cloud workspace (Node 22, headless Chrome with software WebGL/SwiftShader), on top of commit `392bd52` plus this change.
+Run on 2026-12-04 in a Linux cloud workspace (Node 22, headless Chrome with software WebGL/SwiftShader), on top of commit `6335158` plus the final lens fix.
 
 Three kinds of test, kept separate:
 
@@ -52,8 +52,8 @@ Three kinds of test, kept separate:
 | canvas covers whole screen | ✅ | {"w": 412, "h": 915, "vw": 412, "vh": 915} |
 | engine and stage running | ✅ | "center:middle" |
 | settings icon small with 48dp target | ✅ | {"touch": [48, 48], "visible": [14, 14], "right": 4, "bottom": 4} |
-| long press drag moves orb to upper left | ✅ | {"zone": "upper-left:middle", "x": 60.011301871583754, "y": 90.02844820040295} |
-| orb drawn near corner without clipping | ✅ | {"blue_in_corner": 1596, "blue_at_left_edge": 52} |
+| long press drag moves orb to upper left | ✅ | {"zone": "upper-left:middle", "x": 60.011939610526376, "y": 90.03005346819637} |
+| orb drawn near corner without clipping | ✅ | {"blue_in_corner": 2307, "blue_at_left_edge": 62} |
 | settings icon stationary when orb moves | ✅ | [360, 863] |
 | zone changes recognized while dragging | ✅ | ["upper-center:middle", "upper-left:middle"] |
 | all nine regions recognized | ✅ | [["upper-center", "upper-center"], ["upper-right", "upper-right"], ["middle-left", "middle-left"], ["center", "center"], ["middle-right", "middle-right"], ["… |
@@ -63,7 +63,7 @@ Three kinds of test, kept separate:
 | counterclockwise is independent and unassigned | ✅ | [{"status": "unassigned", "gesture": "spin-ccw", "zone": "center:middle"}] |
 | same gesture different position different command | ✅ | [["lower-center:middle", "teaching-learning", "executed"], ["center:far", "knowledge-search", "unavailable"]] |
 | unbuilt function reported unavailable not faked | ✅ | "Knowledge and memory search is not available yet." |
-| orb travels completely off screen and returns | ✅ | {"modes": ["rest", "excursion", "behind", "return", "rest"], "offscreen_frames": 44} |
+| orb travels completely off screen and returns | ✅ | {"modes": ["rest", "excursion", "behind", "return", "rest"], "offscreen_frames": 58} |
 | no command from animation roaming or scripted input | ✅ |  |
 | two finger tap away from orb does nothing | ✅ | "Knowledge and memory search is not available yet." |
 | fast drag release throws the orb | ✅ | "flight" |
@@ -77,8 +77,8 @@ Three kinds of test, kept separate:
 | reset restores defaults | ✅ | {"map": false, "haptics": true, "zone": "center:middle"} |
 | landscape keeps full screen and zone | ✅ | {"before": "upper-right:middle", "after": {"w": 915, "h": 412, "zone": "upper-right:middle", "x": 799, "y": 54}} |
 | rendering pauses in background | ✅ |  |
-| memory stable after repeated gestures | ✅ | {"heap_before": 3621872, "heap_after": 3688792, "growth_bytes": 66920} |
-| browser frame rate info | ✅ | "48 rAF/s in headless software GL (information only)" |
+| memory stable after repeated gestures | ✅ | {"heap_before": 3623685, "heap_after": 3692609, "growth_bytes": 68924} |
+| browser frame rate info | ✅ | "52 rAF/s in headless software GL (information only)" |
 | no page errors | ✅ |  |
 | denied location reported not crashing | ✅ | "Location error: denied" |
 | standalone demo runs and recognizes spin | ✅ | {"log": "✓ General assistant selected (demo: nothing is run)\n\nDraw a circle on the orb, or hold it and drag it somewhere else.", "errors": []} |
