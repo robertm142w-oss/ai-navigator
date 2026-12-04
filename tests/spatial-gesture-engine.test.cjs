@@ -371,3 +371,26 @@ test('a dragged-off anchor is kept on screen so the orb can always be reached', 
     assert.ok(a.nx > 0 && a.nx < 1 && a.ny > 0 && a.ny < 1);
     assert.equal(engine.position().region, 'lower-left');
 });
+
+test('a drag that starts on the orb\'s exact center is never mistaken for a turn', () => {
+    const orb = {x: 200, y: 400, r: 105};
+    for (const [dx, dy] of [[-1, -2], [1, 2], [-1, 2], [1, -2], [0.001, 0], [-0.001, 0.0001]]) {
+        const c = new S.GestureClassifier();
+        c.begin({x: 200 + dx * 1e-3, y: 400 + dy * 1e-3}, 0, orb);
+        let mode;
+        const n = Math.hypot(dx, dy), ux = dx / n, uy = dy / n;   // 8 px per 16 ms in that direction
+        for (let i = 1; i <= 40; i++) mode = c.move({x: 200 + ux * i * 8, y: 400 + uy * i * 8}, 300 + i * 16);
+        assert.equal(mode, 'drag', `${dx},${dy}`);
+        assert.ok(Math.abs(c.sweepDeg()) < 5);
+    }
+});
+
+test('a straight fast stroke through the center is never a spin', () => {
+    const orb = {x: 200, y: 400, r: 105};
+    const c = new S.GestureClassifier();
+    c.begin({x: 120, y: 402}, 0, orb);
+    let mode;
+    for (let i = 1; i <= 10; i++) mode = c.move({x: 120 + i * 16, y: 402}, i * 18);
+    assert.notEqual(mode, 'spin');
+    assert.equal(c.end().gesture, undefined);
+});

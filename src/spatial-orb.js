@@ -114,7 +114,7 @@
     mouth.onFrame(function (dt, now) {
       view = mouth.view();
       var out = motion.step(view, dt);
-      if (lastMode === 'glide' && motion.mode === 'rest') {
+      if (lastMode !== 'rest' && motion.mode === 'rest') { // a drag or throw just came to rest: save where
         engine.setAnchor(motion.anchor.nx, motion.anchor.ny, motion.anchor.z);
       }
       lastMode = motion.mode;
@@ -140,6 +140,9 @@
 
     // ---------------------------------------------------------------- gestures (capture phase: before The Mouth)
     var pointers = new Map(), active = null, teach = null, lastPointerTrusted = false;
+    // Diagnostics for testers: localStorage 'theword.spatial.debug' = '1' logs gesture decisions.
+    var debug = false; try { debug = opts.storage && opts.storage.getItem('theword.spatial.debug') === '1'; } catch (e) {}
+    function log() { if (debug && global.console) console.log.apply(console, ['[spatial]'].concat([].slice.call(arguments))); }
     function orbScreen() { var p = mouth.placement(); return S.project(view, p.x, p.y, p.z, p.scale); }
 
     stage.addEventListener('pointerdown', function (e) {
@@ -148,7 +151,7 @@
       touching = true;
       if (motion.excursion) { motion.cancelExcursion(); motion.snapTo(view); }
       if (pointers.size > 1) { if (active) { classifier.end(true); active = null; } return; }
-      if (!settings.get('gestures') || mouth.state !== 'logo') return;
+      if (!settings.get('gestures') || mouth.state !== 'logo') { log('not tracking', settings.get('gestures'), mouth.state); return; }
       var o = orbScreen();
       active = { id: e.pointerId, start: engine.position(), trusted: e.isTrusted !== false, samples: [], offset: null, armed: false, rollBase: mouth.roll.t };
       classifier.begin({ x: e.clientX, y: e.clientY }, e.timeStamp, o);
@@ -177,6 +180,7 @@
       if (!active || active.id !== e.pointerId) return;
       var a = active; active = null;
       var res = classifier.end(e.type === 'pointercancel');
+      log('gesture', res.mode, res.gesture || '-', Math.round(res.sweepDeg) + '°', e.type);
       if (res.mode === 'drag' && a.offset) {
         var s0 = a.samples[0], s1 = a.samples[a.samples.length - 1];
         var dt = s0 && s1 ? Math.max(1, s1.t - s0.t) : 1;
@@ -205,6 +209,7 @@
     function runGesture(gesture, position, trusted) {
       if (teach) { var t = teach; teach = null; t({ gesture: gesture, position: position }); return; }
       var r = engine.gesture(gesture, { trusted: trusted, position: position });
+      log('command', r.status, r.reason || '', r.key);
       var label = S.GESTURES.filter(function (g) { return g.id === gesture; })[0].label;
       if (r.status === 'ran') { mouth.flash(0.8); buzz([10, 30, 18]); say((gesture === 'spin-ccw' ? '↺ ' : gesture === 'spin-cw' ? '↻ ' : '') + r.functionLabel); }
       else if (r.status === 'unavailable') say(r.functionLabel + ' is not available yet', 3200);

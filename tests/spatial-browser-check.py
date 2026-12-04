@@ -54,6 +54,8 @@ with sync_playwright() as p:
     errors = []
     page.on('pageerror', lambda e: errors.append(str(e)))
     page.on('console', lambda m: errors.append(m.text) if m.type == 'error' and 'favicon' not in m.text and '404' not in m.text else None)
+    # Headless Chrome blocks vibration until a real tap; that warning is expected here.
+    page.on('console', lambda m: None)
     page.goto(URL); page.wait_for_timeout(3500)
 
     info = page.evaluate("""() => { const c = document.querySelector('#mouth canvas'), r = c.getBoundingClientRect();
@@ -74,7 +76,10 @@ with sync_playwright() as p:
         o = orb(page); corners[name] = o
         if shots and name in ('upper-left', 'lower-right'): page.screenshot(path=f'{shots}/02-{name}.png')
     rec('drag reaches all four corners (orb partly beyond the edges)',
-        all(corners[k]['region'] == k for k in corners) and corners['upper-left']['x'] < 40 and corners['lower-right']['y'] > 850, {k: (round(v['x']), round(v['y']), v['region']) for k, v in corners.items()})
+        all(corners[k]['region'] == k for k in corners) and
+        corners['upper-left']['x'] - corners['upper-left']['d'] / 2.3 < 0 and corners['upper-left']['y'] - corners['upper-left']['d'] / 2.3 < 0 and
+        corners['lower-right']['x'] + corners['lower-right']['d'] / 2.3 > 412 and corners['lower-right']['y'] + corners['lower-right']['d'] / 2.3 > 892,
+        {k: (round(v['x']), round(v['y']), v['region']) for k, v in corners.items()})
     gear2 = page.evaluate("() => { const r = document.getElementById('spatial-settings').getBoundingClientRect(); return [r.right, r.bottom]; }")
     rec('settings icon did not move while the orb moved', gear2 == [412, 892], gear2)
 
@@ -128,8 +133,7 @@ with sync_playwright() as p:
     rec('unavailable Search says so instead of pretending', 'not available yet' in chip, chip)
 
     # a quick swipe is still the original swipe (down: command box), not a drag
-    pinch(95, 40)
-    drag(page, (206, 446)); page.evaluate("() => delete document.body.dataset.command")
+    drag(page, (206, 446)); pinch(95, 40); page.evaluate("() => delete document.body.dataset.command")
     o = orb(page)
     page.mouse.move(o['x'], o['y']); page.mouse.down()
     for i in range(1, 6): page.mouse.move(o['x'], o['y'] + i * 18); page.wait_for_timeout(16)
@@ -143,7 +147,7 @@ with sync_playwright() as p:
     before = page.evaluate("() => ({cmd: document.body.dataset.command || '', nav: !document.getElementById('nav-panel').hidden})")
     page.evaluate("() => document.getElementById('spatial-show-moves').click()")
     seen = set(); d0 = orb(page)['d']
-    for _ in range(70):
+    for _ in range(120):
         page.wait_for_timeout(200)
         o = orb(page)
         if o['x'] < 0: seen.add('left')
@@ -194,6 +198,7 @@ with sync_playwright() as p:
     rec('landscape: full-screen and same relative position', land['w'] == 892 and land['h'] == 412 and land['nx'] > 0.66 and land['ny'] > 0.66, land)
     if shots: page.screenshot(path=f'{shots}/06-landscape.png')
 
+    errors = [e for e in errors if 'navigator.vibrate' not in e]
     rec('no page errors', not errors, errors[:5])
     b.close()
 

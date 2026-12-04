@@ -149,10 +149,11 @@
     swipeWindow: 260,       // ms: covering swipeDistance faster than this is a swipe, not a drag
     swipeDistance: 45,
     dragSpeedMax: 0.75,     // px/ms: slower movement may become a drag
-    spinCommitAngle: 70,    // degrees of curved travel before the stream is treated as a spin
+    spinCommitAngle: 60,    // degrees of travel around the orb before the stream is treated as a spin
     spinThreshold: 300,     // degrees needed on release for a spin command
     minSpinRadius: 0.35,    // fraction of orb radius the finger must stay away from the center
-    curvature: 1.04         // path length / straight distance above this = curved
+    circular: 2.0,          // travel around the center >= this x travel toward/away from it = turning
+    radial: 1.3             // travel away from the center >= this x travel around it = moving (drag)
   };
   function GestureClassifier(opts) {
     this.o = Object.assign({}, CLASSIFIER_DEFAULTS, opts || {});
@@ -160,8 +161,13 @@
   }
   GestureClassifier.prototype.begin = function (p, t, orb) {
     // orb: {x, y, r} in screen px at gesture start
+    // The angle is only meaningful once the finger is clearly away from the orb's center;
+    // until then it is unknown (null) and no rotation is counted.
+    var away = Math.hypot(p.x - orb.x, p.y - orb.y) >= this.o.minSpinRadius * orb.r * 0.5;
+    var r0 = Math.hypot(p.x - orb.x, p.y - orb.y);
     this.g = { x0: p.x, y0: p.y, t0: t, last: p, lastT: t, path: 0, orb: orb, mode: 'pending',
-      angle: Math.atan2(p.y - orb.y, p.x - orb.x), sweep: 0, swipeLike: false };
+      angle: away ? Math.atan2(p.y - orb.y, p.x - orb.x) : null, sweep: 0, swipeLike: false,
+      lastR: r0, radialPath: 0, tangentPath: 0 };
     return this.g.mode;
   };
   GestureClassifier.prototype.move = function (p, t) {
@@ -171,22 +177,30 @@
     g.path += step;
     var r = Math.hypot(p.x - g.orb.x, p.y - g.orb.y);
     if (r >= o.minSpinRadius * g.orb.r * 0.5) {
-      var a = Math.atan2(p.y - g.orb.y, p.x - g.orb.x), d = a - g.angle;
-      if (d > Math.PI) d -= 2 * Math.PI; else if (d < -Math.PI) d += 2 * Math.PI;
-      g.sweep += d; g.angle = a;
-    }
+      var a = Math.atan2(p.y - g.orb.y, p.x - g.orb.x);
+      if (g.angle !== null) {
+        var d = a - g.angle;
+        if (d > Math.PI) d -= 2 * Math.PI; else if (d < -Math.PI) d += 2 * Math.PI;
+        g.sweep += d; g.tangentPath += Math.abs(d) * r;
+      }
+      g.angle = a;
+    } else g.angle = null; // crossing the center: restart the angle instead of counting a jump
+    g.radialPath += Math.abs(r - g.lastR); g.lastR = r;
     var dist = Math.hypot(p.x - g.x0, p.y - g.y0), elapsed = t - g.t0;
     if (g.mode === 'pending') {
-      var curved = g.path / Math.max(1, dist), sweepDeg = Math.abs(g.sweep) * 180 / Math.PI;
-      // A spin is a curved stroke around the orb. A straight stroke can also sweep a large
-      // angle when it passes close to the center, so straightness decides first.
-      if (sweepDeg >= o.spinCommitAngle && curved >= o.curvature && r >= o.minSpinRadius * g.orb.r * 0.5) g.mode = 'spin';
+      var sweepDeg = Math.abs(g.sweep) * 180 / Math.PI;
+      // A spin travels AROUND the orb's center; a drag or swipe travels AWAY from (or through) it.
+      // A straight stroke passing near the center sweeps a large angle but mostly changes distance.
+      var turning = g.tangentPath >= o.circular * Math.max(1, g.radialPath);
+      var moving = g.radialPath >= o.radial * Math.max(1, g.tangentPath);
+      if (sweepDeg >= o.spinCommitAngle && turning && r >= o.minSpinRadius * g.orb.r * 0.5) g.mode = 'spin';
       // A fast stroke stays undecided (The Mouth treats it as a swipe on release) unless it curves into a spin.
       else if (dist >= o.swipeDistance && elapsed < o.swipeWindow) g.swipeLike = true;
       else if (!g.swipeLike && dist > o.slop && elapsed >= o.swipeWindow) {
         var speed = step / Math.max(1, t - g.lastT);
-        if (speed <= o.dragSpeedMax && Math.abs(g.sweep) * 180 / Math.PI < o.spinCommitAngle) g.mode = 'drag';
-        else g.mode = 'pass';
+        if (turning) { /* still turning: wait, it may become a spin */ }
+        else if (speed <= o.dragSpeedMax && (moving || sweepDeg < 25)) g.mode = 'drag';
+        else if (moving) g.mode = 'pass';
       }
     }
     g.last = p; g.lastT = t;
