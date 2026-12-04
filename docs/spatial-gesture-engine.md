@@ -110,7 +110,7 @@ Install the APK built from `codex/word-repair` after this branch is merged. Tick
 5. ☐ Circle clockwise at the center: the command box opens ("General assistant"). Circle at the top center: the navigation panel and Earth appear. Circle at the bottom center: Saved lessons opens. Circle counterclockwise at the center: "Nothing assigned".
 6. ☐ Circle at the middle left, near: "Search is not available yet" (nothing else happens).
 7. ☐ Quick swipes still work: up = controls, down = command box, left = map, right = "Hey The Word". Tap = speak. Hold = task queue. Two-finger tap = share. Wiggle = help. Flick up = Earth.
-8. ☐ Leave the app idle for 1 to 2 minutes: the orb occasionally hops, peeks off an edge, loops around or dives. Nothing opens, nothing is spoken, no command runs. In settings, "Show how the orb moves" plays all of them.
+8. ☐ Leave the app untouched for 1 to 2 minutes (excursions only start after 20 s with no touch; touching anywhere brings the orb home): the orb occasionally hops, peeks off an edge, loops around or dives. Nothing opens, nothing is spoken, no command runs. In settings, "Show how the orb moves" plays all of them.
 9. ☐ Rotate the phone to landscape and back: the orb stays in the same relative spot and region.
 10. ☐ Close and reopen the app: the orb's position, depth, settings and any custom assignments are kept.
 11. ☐ Deny the microphone (or location) permission: voice (or navigation) reports it can't run. The orb and gestures keep working.

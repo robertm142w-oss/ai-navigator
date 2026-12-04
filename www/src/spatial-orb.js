@@ -111,6 +111,15 @@
     applySettings();
 
     var touching = false;
+    // Excursions only after real idleness: 20 s with no touch or key anywhere in the app. Any touch
+    // anywhere during an excursion brings the orb straight home, so it never dodges a reaching finger.
+    var IDLE_BEFORE_EXCURSION = 20000, lastInput = performance.now();
+    function userActive() {
+      lastInput = performance.now();
+      if (motion.excursion) { motion.cancelExcursion(); motion.snapTo(view); }
+    }
+    doc.addEventListener('pointerdown', userActive, true);
+    doc.addEventListener('keydown', userActive, true);
     mouth.onFrame(function (dt, now) {
       view = mouth.view();
       var out = motion.step(view, dt);
@@ -132,7 +141,8 @@
       }
       // autonomous excursions: only when idle, never during a touch, never in reduced motion
       if (settings.get('lively') && settings.get('fullscreen') && !reduced() && !touching && motion.mode === 'rest' &&
-          !motion.excursion && mouth.state === 'logo' && !(opts.isBusy && opts.isBusy()) && now > nextExcursion) {
+          !motion.excursion && mouth.state === 'logo' && !(opts.isBusy && opts.isBusy()) && now > nextExcursion &&
+          now - lastInput > IDLE_BEFORE_EXCURSION) {
         motion.startExcursion(S.EXCURSIONS[Math.floor(Math.random() * S.EXCURSIONS.length)]);
         nextExcursion = now + 25000 + Math.random() * 25000;
       }
