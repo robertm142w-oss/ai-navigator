@@ -394,3 +394,25 @@ test('a straight fast stroke through the center is never a spin', () => {
     assert.notEqual(mode, 'spin');
     assert.equal(c.end().gesture, undefined);
 });
+
+test('a stroke that starts moving at once is a swipe, never a drag, even when slow (original swipes keep working)', () => {
+    const orb = {x: 200, y: 400, r: 105};
+    for (const [dx, dy] of [[-1, 0], [1, 0], [0, 1], [0, -1]]) {
+        const c = new S.GestureClassifier();
+        c.begin({x: 200, y: 400}, 0, orb);
+        let mode;
+        for (let i = 1; i <= 12; i++) mode = c.move({x: 200 + dx * 160 * i / 12, y: 400 + dy * 160 * i / 12}, i * 40); // 480 ms
+        assert.notEqual(mode, 'drag', `${dx},${dy}`);
+        assert.equal(c.end().gesture, undefined);
+    }
+});
+
+test('resting briefly before moving picks the orb up', () => {
+    const orb = {x: 200, y: 400, r: 105};
+    const c = new S.GestureClassifier();
+    c.begin({x: 200, y: 400}, 0, orb);
+    c.move({x: 203, y: 401}, 120);                    // jitter inside the slop circle
+    let mode;
+    for (let i = 1; i <= 10; i++) mode = c.move({x: 200 + i * 20, y: 400}, 240 + i * 16);
+    assert.equal(mode, 'drag');
+});

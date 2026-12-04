@@ -138,7 +138,8 @@
   // ------------------------------------------------------------------ gestures
   /**
    * Classifies one-finger pointer streams on the orb into:
-   *   'drag'  — slow, fairly straight movement: the orb follows the finger (repositioning)
+   *   'drag'  — touch, rest briefly (pickupDelay), then move: the orb is picked up and follows the finger.
+   *             A stroke that starts moving at once keeps its original swipe meaning, never a drag.
    *   'spin'  — a curved path around the orb's center: rotates the orb; on release a
    *             deliberate full spin (>= spinThreshold degrees) becomes spin-cw / spin-ccw
    *   'pass'  — anything else is left to The Mouth's own tap / swipe / flick handling
@@ -146,9 +147,9 @@
    */
   var CLASSIFIER_DEFAULTS = {
     slop: 12,               // px before anything counts as movement
-    swipeWindow: 260,       // ms: covering swipeDistance faster than this is a swipe, not a drag
+    swipeWindow: 260,       // ms: covering swipeDistance faster than this is a swipe
     swipeDistance: 45,
-    dragSpeedMax: 0.75,     // px/ms: slower movement may become a drag
+    pickupDelay: 220,       // ms the finger must rest before moving for the orb to be picked up (drag)
     spinCommitAngle: 60,    // degrees of travel around the orb before the stream is treated as a spin
     spinThreshold: 300,     // degrees needed on release for a spin command
     minSpinRadius: 0.35,    // fraction of orb radius the finger must stay away from the center
@@ -167,7 +168,7 @@
     var r0 = Math.hypot(p.x - orb.x, p.y - orb.y);
     this.g = { x0: p.x, y0: p.y, t0: t, last: p, lastT: t, path: 0, orb: orb, mode: 'pending',
       angle: away ? Math.atan2(p.y - orb.y, p.x - orb.x) : null, sweep: 0, swipeLike: false,
-      lastR: r0, radialPath: 0, tangentPath: 0 };
+      lastR: r0, radialPath: 0, tangentPath: 0, pickedUp: null };
     return this.g.mode;
   };
   GestureClassifier.prototype.move = function (p, t) {
@@ -194,13 +195,12 @@
       var turning = g.tangentPath >= o.circular * Math.max(1, g.radialPath);
       var moving = g.radialPath >= o.radial * Math.max(1, g.tangentPath);
       if (sweepDeg >= o.spinCommitAngle && turning && r >= o.minSpinRadius * g.orb.r * 0.5) g.mode = 'spin';
-      // A fast stroke stays undecided (The Mouth treats it as a swipe on release) unless it curves into a spin.
-      else if (dist >= o.swipeDistance && elapsed < o.swipeWindow) g.swipeLike = true;
-      else if (!g.swipeLike && dist > o.slop && elapsed >= o.swipeWindow) {
-        var speed = step / Math.max(1, t - g.lastT);
-        if (turning) { /* still turning: wait, it may become a spin */ }
-        else if (speed <= o.dragSpeedMax && (moving || sweepDeg < 25)) g.mode = 'drag';
-        else if (moving) g.mode = 'pass';
+      else {
+        // Decided once, when the finger first leaves the slop circle: did it rest there first?
+        if (g.pickedUp === null && dist > o.slop) g.pickedUp = elapsed >= o.pickupDelay;
+        if (dist >= o.swipeDistance && elapsed < o.swipeWindow) g.swipeLike = true;
+        if (g.pickedUp === true && !turning && (moving || sweepDeg < 25)) g.mode = 'drag';
+        else if (g.pickedUp === false && moving && dist >= o.swipeDistance) g.mode = 'pass'; // a swipe: The Mouth handles it
       }
     }
     g.last = p; g.lastT = t;

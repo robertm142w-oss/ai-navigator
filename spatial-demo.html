@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>The Word — Spatial Gesture Engine demo</title>
+<style>
+  :root { --orb: min(80vw, 44dvh, 24rem); --panel: #121a2ccc; --line: #ffffff22; --mint: #7cf3d0; --muted: #a9b4c8; }
+  html, body { margin: 0; height: 100%; background: radial-gradient(120% 80% at 50% 0%, #1d2a44, #0b0f1a 70%); color: #eef2fb;
+    font: 15px/1.4 system-ui, sans-serif; overflow: hidden; overscroll-behavior: none; }
+  .hero { position: fixed; inset: 0; pointer-events: none; }
+  #mouth { position: absolute; inset: 0; margin: auto; width: var(--orb); height: var(--orb); touch-action: none; }
+  h1 { position: fixed; top: max(14px, env(safe-area-inset-top)); left: 0; right: 0; margin: 0; text-align: center; font: 600 1.25rem/1.2 Georgia, serif; pointer-events: none; }
+  h1 small { display: block; font: 400 .8rem system-ui; color: var(--muted); }
+  #grid { position: fixed; inset: 0; display: grid; grid-template: repeat(3, 1fr) / repeat(3, 1fr); pointer-events: none; z-index: 2; }
+  #grid div { border: 1px dashed #ffffff26; display: grid; place-items: start; padding: 6px; font-size: .7rem; color: #ffffff70; }
+  #grid div[data-on] { background: #7cf3d012; color: var(--mint); }
+  #grid[hidden] { display: none; }
+  #hud { position: fixed; left: 8px; bottom: max(8px, env(safe-area-inset-bottom)); right: 60px; z-index: 3; display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+  #hud button { background: var(--panel); color: inherit; border: 1px solid var(--line); border-radius: 999px; padding: .4rem .7rem; font: inherit; font-size: .8rem; }
+  #where { font-size: .8rem; color: var(--mint); }
+  #log { position: fixed; left: 8px; right: 8px; top: 132px; max-height: 22dvh; overflow: auto; z-index: 3; font: 12px/1.35 ui-monospace, monospace;
+    color: #cfe; background: #0008; border-radius: 10px; padding: 6px 8px; pointer-events: none; }
+  #log[hidden] { display: none; }
+  dialog.surface { background: #121a2c; color: inherit; border: 1px solid var(--line); border-radius: 16px; max-width: 26rem; width: calc(100% - 2rem); }
+  .check-label { display: block; margin: .35rem 0; } .hint { color: var(--muted); font-size: .85rem; }
+  .actions { display: flex; flex-wrap: wrap; gap: .4rem; margin-top: .5rem; }
+  .actions button, dialog button { font: inherit; padding: .4rem .7rem; border-radius: 10px; border: 1px solid var(--line); background: #1e2a44; color: inherit; }
+  .label { display: block; margin-top: .5rem; font-size: .85rem; color: var(--muted); }
+</style>
+</head>
+<body>
+  <header class="hero"><div id="mouth" aria-hidden="true"></div></header>
+  <h1>The Word · Spatial Gesture Engine <small>demo — functions here only report what would run</small></h1>
+  <div id="grid" hidden></div>
+  <pre id="log" aria-live="polite"></pre>
+  <div id="hud">
+    <button type="button" id="toggle-grid">Show regions</button>
+    <button type="button" id="toggle-log">Hide log</button>
+    <button type="button" id="moves">Show moves</button>
+    <span id="where"></span>
+  </div>
+  <dialog class="surface" id="owner-settings" aria-labelledby="ps-title">
+    <h2 id="ps-title">Permissions &amp; controls</h2>
+    <p class="hint">Demo copy of the app’s settings panel (only the spatial section is live here).</p>
+    <div class="actions"><form method="dialog"><button>Done</button></form></div>
+  </dialog>
+
+  <script src="src/the-mouth.js"></script>
+  <script src="src/spatial-gesture-engine.js"></script>
+  <script src="src/spatial-orb.js"></script>
+  <script>
+  (function () {
+    var log = document.getElementById('log'), lines = [];
+    function note(t) { lines.unshift(new Date().toLocaleTimeString() + '  ' + t); lines.length = Math.min(lines.length, 40); log.textContent = lines.join('\n'); }
+    var grid = document.getElementById('grid');
+    WordSpatial.regionIds(3, 3).forEach(function (id) { var d = document.createElement('div'); d.dataset.region = id; d.textContent = WordSpatial.REGION_LABELS[id]; grid.appendChild(d); });
+
+    var parts = WordSpatialOrb.prepare();
+    var mouth = TheMouth.create('#mouth', { preset: 'cobalt', background: 'transparent', inputElement: parts.hit, unitElement: parts.home, look: 'evolved' });
+    if (!mouth.gl) { note('WebGL is not available on this device: the demo needs it.'); return; }
+    document.body.dataset.mouth = 'on';
+    // Demo functions: each one only reports what would run in the app.
+    var demo = function (label, available) {
+      return { available: function () { return available !== false; }, run: function (ctx) { note('RAN  ' + label + '   (' + ctx.region + ' · ' + ctx.depth + ' · ' + ctx.gesture + ')'); } };
+    };
+    var fns = WordSpatial.DEFAULT_FUNCTIONS.map(function (f) {
+      var unavailable = ['search', 'experience-recall', 'connected-devices'].indexOf(f.id) >= 0;
+      return Object.assign({}, f, demo(f.label, !unavailable));
+    });
+    var settings = document.getElementById('owner-settings');
+    var spatial = WordSpatialOrb.attach({
+      mouth: mouth, Spatial: WordSpatial, storage: (function () { try { return localStorage; } catch (e) { return null; } })(),
+      functions: fns, openPermissions: function () { settings.showModal(); }, settingsDialog: settings,
+      reducedMotion: matchMedia('(prefers-reduced-motion: reduce)'),
+      isBusy: function () { return !!document.querySelector('dialog[open]'); }
+    });
+    var e = spatial.engine;
+    e.on('zone', function (p) { note('placed  ' + WordSpatial.REGION_LABELS[p.region] + ' · ' + p.depth); });
+    e.on('unavailable', function (r) { note('UNAVAILABLE  ' + r.functionLabel + ' (reported, not run)'); });
+    e.on('blocked', function (r) { note('blocked (' + r.reason + ')'); });
+    mouth.on('tap', function () { if (mouth.state !== 'earth') spatial.handleTap(function () { note('tap'); }); });
+    mouth.on('swipe', function (d) { note('swipe ' + d.direction); });
+    mouth.on('earth', function () { note('Earth (flick up again to return)'); });
+    mouth.on('pinchend', function () { setTimeout(function () { note('depth → ' + e.position().depth); }, 0); });
+
+    var where = document.getElementById('where');
+    setInterval(function () {
+      var p = e.position(), d = e.describe(p.region, p.depth, 'spin-cw');
+      where.textContent = d.regionLabel + ' · ' + d.depthLabel + (d.functionLabel ? ' ↻ ' + d.functionLabel + (d.available ? '' : ' (n/a)') : '');
+      [].forEach.call(grid.children, function (c) { c.toggleAttribute('data-on', c.dataset.region === p.region); });
+    }, 200);
+    document.getElementById('toggle-grid').onclick = function () { grid.hidden = !grid.hidden; this.textContent = grid.hidden ? 'Show regions' : 'Hide regions'; };
+    document.getElementById('toggle-log').onclick = function () { log.hidden = !log.hidden; this.textContent = log.hidden ? 'Show log' : 'Hide log'; };
+    document.getElementById('moves').onclick = function () { document.getElementById('spatial-show-moves').click(); };
+    note('Touch the orb, pause, then drag it. Pinch/spread for depth. Circle around it to run what is assigned there.');
+    window.WordSpatialAPI = { propose: spatial.propose, position: spatial.position, mappings: spatial.mappings, functions: spatial.functions, onCommand: spatial.onCommand };
+  })();
+  </script>
+</body>
+</html>

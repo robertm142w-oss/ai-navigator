@@ -164,7 +164,7 @@
       active.samples.push({ x: e.clientX, y: e.clientY, t: e.timeStamp });
       while (active.samples.length > 2 && e.timeStamp - active.samples[0].t > 90) active.samples.shift();
       if (mode === 'drag' && settings.get('fullscreen')) {
-        if (!active.offset) { mouth.claimGesture(); var o = orbScreen(); active.offset = { x: e.clientX - o.x, y: e.clientY - o.y }; }
+        if (!active.offset) { mouth.claimGesture(); buzz(10); var o = orbScreen(); active.offset = { x: e.clientX - o.x, y: e.clientY - o.y }; }
         motion.dragTo(view, e.clientX - active.offset.x, e.clientY - active.offset.y);
       } else if (mode === 'spin') {
         if (!active.spinning) { mouth.claimGesture(); active.spinning = true; }
@@ -261,7 +261,7 @@
       label.appendChild(box); label.appendChild(doc.createTextNode(' ' + t[1]));
       section.appendChild(label);
     });
-    section.appendChild(el('p', { class: 'hint' }, 'Drag the orb anywhere, pinch or spread to send it far or bring it near, then spin it with one finger to run what is assigned there.'));
+    section.appendChild(el('p', { class: 'hint' }, 'Touch the orb, pause a moment, then drag it anywhere (or throw it). Pinch or spread to send it far or bring it near. Trace a full circle around it to run what is assigned there. Quick swipes keep their usual meaning.'));
     var authLine = el('p', { class: 'hint', id: 'spatial-authorized' });
     section.appendChild(authLine);
     var row = el('div', { class: 'actions' });
