@@ -1,0 +1,128 @@
+name: Build signed The Word release
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    if: github.ref == 'refs/heads/asrm/release-pipeline'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      APP_ID: ${{ vars.WORD_APPLICATION_ID }}
+      VERSION_CODE: ${{ vars.WORD_VERSION_CODE }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: android-actions/setup-android@v3
+      - name: Prepare and build
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$APP_ID" =~ ^[a-zA-Z][a-zA-Z0-9_]*(\.[a-zA-Z][a-zA-Z0-9_]*)+$ ]]
+          [[ "$VERSION_CODE" =~ ^[1-9][0-9]*$ ]]
+          node tests/ai-smoke.cjs
+          node scripts/prepare-web.cjs
+          npm init -y
+          npm install --save-exact @capacitor/core@7.4.3 @capacitor/cli@7.4.3 @capacitor/android@7.4.3
+          if [[ ! -f capacitor.config.json && ! -f capacitor.config.ts && ! -f capacitor.config.js ]]; then
+            npx cap init "The Word" "$APP_ID" --web-dir www
+          fi
+          if [[ ! -d android ]]; then npx cap add android; fi
+          npx cap sync android
+          python3 - <<'PY'
+          import os, pathlib, re
+          p = pathlib.Path("android/app/build.gradle")
+          s = p.read_text()
+          s, n = re.subn(r'(?m)^(\s*versionCode\s+)\d+\s*$', lambda m: m[1]+os.environ["VERSION_CODE"], s)
+          assert n == 1, "Cannot safely set versionCode"
+          p.write_text(s)
+          PY
+          cd android
+          chmod +x gradlew
+          ./gradlew assembleRelease --no-daemon
+          test -f app/build/outputs/apk/release/app-release-unsigned.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: unsigned-word
+          path: android/app/build/outputs/apk/release/app-release-unsigned.apk
+          if-no-files-found: error
+          retention-days: 1
+  sign:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: word-release
+    env:
+      APP_ID: ${{ vars.WORD_APPLICATION_ID }}
+      VERSION_CODE: ${{ vars.WORD_VERSION_CODE }}
+      EXPECTED_CERT: ${{ vars.WORD_SIGNING_CERT_SHA256 }}
+    steps:
+      - uses: android-actions/setup-android@v3
+      - run: sdkmanager "build-tools;35.0.0"
+      - uses: actions/download-artifact@v4
+        with:
+          name: unsigned-word
+          path: unsigned
+      - name: Validate unsigned APK
+        shell: bash
+        run: |
+          set -euo pipefail
+          tools="$ANDROID_HOME/build-tools/35.0.0"
+          apk=unsigned/app-release-unsigned.apk
+          badging=$("$tools/aapt" dump badging "$apk")
+          grep -F "package: name='$APP_ID' versionCode='$VERSION_CODE'" <<< "$badging"
+          [[ "$EXPECTED_CERT" =~ ^[a-fA-F0-9]{64}$ ]]
+          python3 - <<'PY'
+          import zipfile, tempfile, subprocess, pathlib
+          with zipfile.ZipFile("unsigned/app-release-unsigned.apk") as z, tempfile.TemporaryDirectory() as d:
+              for name in z.namelist():
+                  if name.startswith("lib/") and name.endswith(".so"):
+                      p = pathlib.Path(d)/"native.so"
+                      p.write_bytes(z.read(name))
+                      lines = subprocess.check_output(["readelf","-lW",str(p)], text=True).splitlines()
+                      loads = [line.split() for line in lines if line.strip().startswith("LOAD ")]
+                      assert loads and all(int(row[-1],16)>=16384 for row in loads), name
+          PY
+          "$tools/zipalign" -P 16 -f -v 4 "$apk" "$RUNNER_TEMP/aligned.apk"
+      - name: Sign and verify
+        shell: bash
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          umask 077
+          : "${ANDROID_KEYSTORE_BASE64:?Missing keystore}" "${ANDROID_KEYSTORE_PASSWORD:?Missing password}" "${ANDROID_KEY_ALIAS:?Missing alias}" "${ANDROID_KEY_PASSWORD:?Missing key password}"
+          key="$RUNNER_TEMP/word-release.jks"
+          trap 'rm -f "$key"' EXIT
+          printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$key"
+          tools="$ANDROID_HOME/build-tools/35.0.0"
+          mkdir -p release
+          apk=release/TheWord-LifeNavigation-release-signed.apk
+          "$tools/apksigner" sign --ks "$key" --ks-pass env:ANDROID_KEYSTORE_PASSWORD --ks-key-alias "$ANDROID_KEY_ALIAS" --key-pass env:ANDROID_KEY_PASSWORD --out "$apk" "$RUNNER_TEMP/aligned.apk"
+          "$tools/zipalign" -c -P 16 -v 4 "$apk"
+          report=$("$tools/apksigner" verify --verbose --print-certs "$apk")
+          printf '%s\n' "$report"
+          actual=$(sed -n 's/^Signer #1 certificate SHA-256 digest: //p' <<< "$report")
+          [[ "${actual,,}" == "${EXPECTED_CERT,,}" ]]
+          (cd release && sha256sum TheWord-LifeNavigation-release-signed.apk > SHA256SUMS.txt)
+      - name: Cleanup
+        if: always()
+        run: rm -f "$RUNNER_TEMP/word-release.jks" "$RUNNER_TEMP/aligned.apk"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: TheWord-LifeNavigation-release-signed
+          path: release/
+          if-no-files-found: error
+          retention-days: 7
