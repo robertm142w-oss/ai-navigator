@@ -9,7 +9,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
-      APP_ID: ${{ vars.WORD_APPLICATION_ID }}
+      APP_ID: com.asrm.theword
       VERSION_CODE: ${{ vars.WORD_VERSION_CODE }}
     steps:
       - uses: actions/checkout@v4
@@ -62,7 +62,7 @@ jobs:
     timeout-minutes: 15
     environment: word-release
     env:
-      APP_ID: ${{ vars.WORD_APPLICATION_ID }}
+      APP_ID: com.asrm.theword
       VERSION_CODE: ${{ vars.WORD_VERSION_CODE }}
       EXPECTED_CERT: ${{ vars.WORD_SIGNING_CERT_SHA256 }}
     steps:
