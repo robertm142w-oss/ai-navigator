@@ -231,7 +231,38 @@
         .surface h2 { font-size: 1rem; margin: 0 0 0.5rem; }
         .surface p { line-height: 1.55; margin: 0; }
         .surface pre { margin-block: 0.75rem 0; font: inherit; white-space: pre-wrap; overflow-wrap: anywhere; }
-        #response:empty { display: none; }
+        .app:has(> .word-reply-shell:not([hidden])) {
+            min-height: 0;
+            bottom: var(--reply-viewport-bottom, 0px);
+            max-height: min(var(--reply-viewport-height, 100dvh),
+                max(calc(50dvh - var(--orb) / 2 - .25rem), min(24rem, 65dvh)));
+        }
+        .word-reply-shell:not([hidden]) {
+            display: flex;
+            flex-direction: column;
+            flex: 0 1 auto;
+            min-height: 0;
+            max-height: 100%;
+        }
+        .word-reply-scroll {
+            flex: 1 1 auto;
+            min-height: 0;
+            max-height: min(clamp(7rem, 28dvh, 18rem), calc(var(--reply-viewport-height, 100dvh) * .42));
+            overflow-y: auto;
+            overflow-x: hidden;
+            overscroll-behavior: contain;
+            -webkit-overflow-scrolling: touch;
+            touch-action: pan-y;
+            padding: .5rem .25rem .75rem 0;
+        }
+        .word-reply-scroll:has(#response:empty) { display: none; }
+        .word-reply-scroll #response {
+            margin: 0;
+            white-space: pre-wrap;
+            overflow-wrap: anywhere;
+            line-height: 1.45;
+            padding-bottom: .5rem;
+        }
         #aiStatus, #status, .hint { color: var(--muted); font-size: 0.9rem; }
         .label { display: block; font-weight: 650; margin-bottom: 0.5rem; }
 
@@ -337,10 +368,13 @@
             <p class="hint" id="emblem-help"></p>
         </header>
 
-        <section class="surface" id="reply-panel" aria-labelledby="reply-heading" hidden>
+        <section class="surface word-reply-shell" id="reply-panel" aria-labelledby="reply-heading" hidden>
             <h2 id="reply-heading">Assistant</h2>
             <div id="aiStatus" role="status">Ready for a command.</div>
-            <pre id="response" tabindex="0"></pre>
+            <div class="word-reply-scroll" id="assistant-reply-scroll" role="region"
+                aria-label="Assistant reply" aria-live="polite" tabindex="0">
+                <pre class="word-reply-text" id="response"></pre>
+            </div>
             <button type="button" id="share-reply" hidden>Open share sheet</button>
         </section>
 
@@ -1742,8 +1776,30 @@
             replyPanel.hidden = !(commandOutput.textContent || '').trim() &&
                 (commandStatus.textContent || 'Ready for a command.') === 'Ready for a command.';
         }
+        const replyScroll = document.getElementById('assistant-reply-scroll');
+        const replyApp = replyPanel.parentElement;
+        const replyViewport = window.visualViewport;
+        if (replyViewport) {
+            const syncReplyViewport = () => {
+                if (Math.abs(replyViewport.scale - 1) > .01) {
+                    replyApp.style.removeProperty('--reply-viewport-height');
+                    replyApp.style.removeProperty('--reply-viewport-bottom');
+                    return;
+                }
+                const bottom = Math.max(0, document.documentElement.clientHeight -
+                    replyViewport.height - replyViewport.offsetTop);
+                replyApp.style.setProperty('--reply-viewport-height', replyViewport.height + 'px');
+                replyApp.style.setProperty('--reply-viewport-bottom', bottom + 'px');
+            };
+            replyViewport.addEventListener('resize', syncReplyViewport);
+            replyViewport.addEventListener('scroll', syncReplyViewport);
+            syncReplyViewport();
+        }
         if (typeof MutationObserver === 'function') {
-            const replyWatch = new MutationObserver(syncReplyPanel);
+            const replyWatch = new MutationObserver(records => {
+                syncReplyPanel();
+                if (records.some(record => commandOutput.contains(record.target))) replyScroll.scrollTop = 0;
+            });
             for (const node of [commandStatus, commandOutput]) replyWatch.observe(node, {childList: true, characterData: true, subtree: true});
         }
         // Written instructions stay hidden until the orb is wiggled side to side.
