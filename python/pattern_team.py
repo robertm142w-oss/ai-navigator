@@ -1238,10 +1238,54 @@ def decide(question, t=None, memory=None, records_path=None, target=None, good_v
     return "\n".join(out), conf
 
 
+def check_guidance(experiences):
+    """Compare explicit completed and skipped checks with the same context."""
+    completed = re.compile(r"(?:i )?check(?:ing|ed) (.+?) before (.+)", re.I)
+    skipped = re.compile(r"(?:i )?(.+?) without checking (.+)", re.I)
+    buckets = defaultdict(lambda: ([], []))
+    for experience in experiences:
+        if not experience["marked"]:
+            continue
+        text = " ".join(experience["text"].lower().rstrip(".!?").split())
+        match = completed.fullmatch(text)
+        if match:
+            target, context = match.groups()
+            buckets[target, context][0].append(experience)
+        else:
+            match = skipped.fullmatch(text)
+            if match:
+                context, target = match.groups()
+                buckets[target, context][1].append(experience)
+
+    advice = []
+    covered = set()
+    for (target, context), (did_check, skipped_check) in buckets.items():
+        if not did_check or not skipped_check:
+            continue
+        well = sum(e["outcome"] > 0 for e in did_check)
+        badly = sum(e["outcome"] < 0 for e in skipped_check)
+        if well / len(did_check) + badly / len(skipped_check) <= 1:
+            continue
+        advice.append(
+            f"   - Check {target} before {context}. In your saved experiences, "
+            f"checking went well {well}/{len(did_check)} times and skipping the check "
+            f"went badly {badly}/{len(skipped_check)} times."
+        )
+        covered.update(e["n"] for e in did_check + skipped_check)
+        if len(advice) == 8:
+            break
+    return advice, covered
+
+
 def guidance(t, min_count):
     """Pattern interpretation: what the patterns mean for future situations."""
     out = []
+    action_advice, covered = check_guidance(t["exps"])
     rule = governing_rule(t)
+    if rule and covered:
+        support = {e["n"] for e in t["exps"] if rule["theme"] in e["themes"]}
+        if support and support <= covered:
+            rule = None
     out.append("GENERAL RULE (unchanged by guidance)")
     if rule:
         out.append(f"   When your experiences involve “{rule['theme']}”, they tend to go {rule['went']}.")
@@ -1253,10 +1297,14 @@ def guidance(t, min_count):
     a_view = {}
     for a in t["a_rules"]:
         a_view.setdefault(as_rule_from_a(a), a)
-    lines = []
+    lines = list(action_advice)
     for p in t["patterns"]:
         if abs(p["strength"]) < 0.08:
             continue
+        if len(p["label"]) == 1 and covered:
+            support = {e["n"] for e in t["exps"] if p["label"][0] in e["themes"]}
+            if support and support <= covered:
+                continue
         label = " + ".join(p["label"])
         n = p["good"] + p["bad"]
         both = len(p["label"]) == 1 and (p["label"][0], "well" if p["strength"] > 0 else "badly") in a_view
