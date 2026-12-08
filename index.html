@@ -537,6 +537,7 @@
         <p>Try “Hello,” “Open camera,” “Should I walk or drive?” or “Show diagnostics.” Say “Resume proposal” to continue the latest saved proposal.</p>
     </aside>
     <script src="src/voice-face.js"></script>
+    <link rel="stylesheet" href="components/mouth/the-mouth.css">
     <script src="src/the-mouth.js"></script>
     <script src="src/spatial-gesture-engine.js"></script>
     <script src="src/orb-stage.js"></script>
@@ -2142,6 +2143,9 @@
             });
             window.addEventListener?.('popstate', () => { if (mouth.state === 'earth') mouth.toLogo(); });
             replayIntro.addEventListener('click', () => mouth.playIntro());
+            import('./components/mouth/startup.js')
+                .then(({attachStartupAnimation}) => attachStartupAnimation({mouth, replayIntro, reducedMotion}))
+                .catch(error => console.warn('Mouth startup animation unavailable', error));
             const helpText = () => {
                 document.getElementById('emblem-help').textContent = reducedMotion?.matches
                     ? orbHelp + ' Your device has reduced motion enabled.'
