@@ -10,7 +10,7 @@
   border-radius:50%; animation:word-pulse 655ms ease-out both;
 }
 .word-launch.compass canvas {
-  background:center / contain no-repeat url('../assets/compass-emblem.webp');
+  background:center / contain no-repeat url('mouth.webp');
   animation:word-spin 2s ease-out both;
 }
 @keyframes word-arrival {0%{opacity:0} 8%,83%{opacity:1} 100%{opacity:0}}

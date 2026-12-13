@@ -304,10 +304,11 @@
     }
     var prog = gl.createProgram();
     gl.attachShader(prog, sh(gl.VERTEX_SHADER, VERT));
-    gl.attachShader(prog, sh(gl.FRAGMENT_SHADER, FRAG));
+    gl.attachShader(prog, sh(gl.FRAGMENT_SHADER, global.WordFace ? global.WordFace.shader(FRAG,true) : FRAG));
     gl.linkProgram(prog);
     if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) throw new Error('TheMouth link: ' + gl.getProgramInfoLog(prog));
     gl.useProgram(prog);
+    this.face = global.WordFace?.bind(gl,prog);
     var buf = gl.createBuffer();
     gl.bindBuffer(gl.ARRAY_BUFFER, buf);
     gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
@@ -488,6 +489,7 @@
   TheMouth.prototype.destroy = function () {
     this.pause();
     this._unbind && this._unbind();
+    this.face?.dispose();
     var ext = this.gl && this.gl.getExtension('WEBGL_lose_context'); if (ext) ext.loseContext();
     if (this.canvas && this.canvas.parentNode) this.canvas.parentNode.removeChild(this.canvas);
     this._listeners = {};
@@ -697,6 +699,7 @@
     var dprUsed = this.canvas.width / Math.max(1, this.canvas.clientWidth);
     gl.uniform1f(u.uUnit, this.opts.unit ? this.unitPx() * dprUsed : Math.min(this.canvas.width, this.canvas.height));
     gl.uniform1f(u.uFloor, P.floor != null ? P.floor : -1.3);
+    this.face?.update(this.mode);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
   };
 

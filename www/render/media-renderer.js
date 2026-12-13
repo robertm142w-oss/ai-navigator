@@ -577,7 +577,7 @@ export class WordMediaRenderer {
     };
 
     const vs = compile(gl.VERTEX_SHADER, VERTEX_SHADER_SRC);
-    const fs = compile(gl.FRAGMENT_SHADER, FRAGMENT_SHADER_SRC);
+    const fs = compile(gl.FRAGMENT_SHADER, globalThis.WordFace?.shader(FRAGMENT_SHADER_SRC,false) || FRAGMENT_SHADER_SRC);
     if (!vs || !fs) {
       if (vs) gl.deleteShader(vs);
       if (fs) gl.deleteShader(fs);
@@ -606,6 +606,7 @@ export class WordMediaRenderer {
     this.fragShader = fs;
     this.program = prog;
     gl.useProgram(prog);
+    this.face = globalThis.WordFace?.bind(gl,prog);
 
     const names = [
       'uRes', 'uTime', 'uRot', 'uPos', 'uScale', 'uMorph', 'uHorn',
@@ -990,6 +991,7 @@ export class WordMediaRenderer {
     if (u.uColor) gl.uniform3fv(u.uColor, this._color);
     if (u.uGlow) gl.uniform3fv(u.uGlow, this._glow);
 
+    this.face?.update(this.mode);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
   }
 
@@ -1053,6 +1055,7 @@ export class WordMediaRenderer {
       return;
     }
     try {
+      this.face?.dispose();
       if (this.quadBuffer) gl.deleteBuffer(this.quadBuffer);
       if (this.program && this.vertShader) gl.detachShader(this.program, this.vertShader);
       if (this.program && this.fragShader) gl.detachShader(this.program, this.fragShader);

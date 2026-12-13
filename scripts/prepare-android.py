@@ -25,7 +25,18 @@ def prepare_android(app_id: str) -> None:
     for package, filename in (("voice", "WordVoicePlugin.java"), ("share", "WordSharePlugin.java"), ("device", "WordDevicePlugin.java")):
         plugin = source / "java/com/example/ainavigator" / package
         plugin.mkdir(parents=True, exist_ok=True)
-        shutil.copyfile(overlay / filename, plugin / filename)
+        if package == "voice":
+            (plugin / filename).write_text((overlay / filename).read_text().replace("com.robertm142w.theword.", app_id + "."))
+        else:
+            shutil.copyfile(overlay / filename, plugin / filename)
+    # Preserve the supplied engine source except for its Android package.
+    engine = overlay / "VoiceEngine.java"
+    if engine.is_file():
+        body = engine.read_text(encoding="utf-8-sig")
+        body, count = re.subn(r"(?m)^[ \t]*package[ \t]+[\w.]+[ \t]*;", f"package {app_id};", body, count=1)
+        if not count:
+            body = f"package {app_id};\n" + body
+        (app_source / engine.name).write_text(body, encoding="utf-8")
     activity.write_text(
         f"""package {app_id};
 
@@ -41,8 +52,15 @@ import com.getcapacitor.BridgeActivity;
 import com.getcapacitor.WebViewListener;
 
 public class MainActivity extends BridgeActivity {{
+    public VoiceEngine wordVoice;
+    @Override
+    public void onDestroy() {{
+        super.onDestroy();
+        if (wordVoice != null) wordVoice.shutdown();
+    }}
     @Override
     public void onCreate(Bundle savedInstanceState) {{
+        wordVoice = new VoiceEngine(this);
         registerPlugin(WordVoicePlugin.class);
         registerPlugin(WordDevicePlugin.class);
         registerPlugin(WordSharePlugin.class);
@@ -117,6 +135,8 @@ public class MainActivity extends BridgeActivity {{
     queries = root.find("queries")
     if queries is None:
         queries = ET.SubElement(root, "queries")
+    root.remove(queries)
+    root.insert(list(root).index(app), queries)
     actions = {element.get(ANDROID_NAME) for element in queries.findall("intent/action")}
     for action in ("android.speech.RecognitionService", "android.intent.action.TTS_SERVICE"):
         if action not in actions:

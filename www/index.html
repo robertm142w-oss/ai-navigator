@@ -350,7 +350,7 @@
             <button type="button" id="word-emblem" aria-label="Toggle voice listening"
                 aria-describedby="emblem-help" aria-pressed="false">
                 <svg class="emblem" viewBox="0 0 480 480" aria-hidden="true">
-                    <image class="emblem-art" href="assets/compass-emblem.webp" width="480" height="480" />
+                    <image class="emblem-art" href="render/mouth.webp" width="480" height="480" />
                     <circle class="emblem-orbit" cx="240" cy="228" r="210" fill="none"
                         stroke="currentColor" stroke-width="2" stroke-dasharray="21 145" />
                 </svg>
@@ -414,6 +414,12 @@
                 <p class="hint">A server receives your recorded experiences with each question. Use one only on a computer you control, with HTTPS if it is reachable from the internet.</p>
             </details>
             <h3 class="settings-group">Voice interaction</h3>
+            <label>Speed <input type="range" id="word-speed" min="0.6" max="1.6" step="0.05" value="0.95"></label>
+            <label>Pitch <input type="range" id="word-pitch" min="0.65" max="1.45" step="0.05" value="1"></label>
+            <label>Installed voice language <select id="word-language"><option value="">Phone default</option><option value="en-US">English (US)</option><option value="en-GB">English (UK)</option><option value="es">Spanish</option><option value="fr">French</option></select></label>
+            <textarea id="read-passage" rows="3" placeholder="Paste a passage to read aloud" aria-label="Passage to read"></textarea>
+            <div class="actions"><button type="button" id="read-now">Read aloud</button><button type="button" id="read-stop">Stop reading</button></div>
+            <p class="hint" id="read-status" role="status">Uses an installed offline Android voice.</p>
             <label class="check-label"><input type="checkbox" id="speech-enable" checked> Read replies aloud</label>
             <label class="check-label"><input type="checkbox" id="review-speech"> Review spoken commands before sending</label>
             <label class="check-label"><input type="checkbox" id="wake-on-launch"> Listen for “Hey The Word” once when I open the app</label>
@@ -477,7 +483,7 @@
                     <option value="ember">Ember</option>
                 </select>
             </div>
-            <p class="hint"><a href="orb-game.html">Play Orb Trials</a> · <a href="spatial-demo.html">Spatial engine demo</a> · <a href="render/index.html">Preview the new Mouth</a></p>
+            <p class="hint"><a href="orb-game.html">Play Orb Trials</a> · <a href="spatial-demo.html">Spatial engine demo</a> · <a href="render/index.html">Mouth animation</a></p>
             <button type="button" id="replay-intro" hidden>Replay opening animation</button>
             <h3 class="settings-group">Reset to defaults</h3>
             <p class="hint">Restores gestures, spatial commands, orb position and display settings. Saved lessons, memory and pairing are kept.</p>
@@ -574,6 +580,7 @@
     <link rel="stylesheet" href="components/mouth/the-mouth.css">
     <link rel="stylesheet" href="render/opening.css">
     <script type="module" src="render/opening.js"></script>
+    <script src="render/face.js"></script>
     <script src="src/the-mouth.js"></script>
     <script src="src/spatial-gesture-engine.js"></script>
     <script src="src/orb-stage.js"></script>
@@ -1447,16 +1454,44 @@
             speakReply(text);
         }
 
-        async function speakReply(text) {
-            if (!speechEnabled.checked || !text) return;
+        const voicePrefs = ['word-speed','word-pitch','word-language'].map(id=>{
+            const field=document.getElementById(id);
+            try { const saved=localStorage.getItem(id); if(saved!==null) field.value=saved; } catch {}
+            field.addEventListener('change',()=>{ try { localStorage.setItem(id,field.value); } catch {} });
+            return field;
+        });
+        const readStatus=document.getElementById('read-status');
+        let speechSequence=0;
+        document.getElementById('read-now').addEventListener('click',()=>{
+            const passage=document.getElementById('read-passage').value?.trim();
+            return speakReply(passage || 'In the beginning… This is The Word.',true);
+        });
+        document.getElementById('read-stop').addEventListener('click',async()=>{
+            if(document.body.dataset.voiceState==='speaking'){
+                speechSequence++;
+                delete document.body.dataset.voiceState;
+                window.speechSynthesis?.cancel();
+                await voice?.stop();
+                voiceFace?.setState('idle');
+                readStatus.textContent='Stopped.';
+            }
+        });
+        async function speakReply(text, manual=false) {
+            if ((!manual && !speechEnabled.checked) || !text) return;
+            const seq=++speechSequence;
             try {
-                const excerpt = text.trim().slice(0, 600);
+                const excerpt = text.trim();
                 if (voice) {
                     document.body.dataset.voiceState = 'speaking';
                     voiceFace?.setState('speaking');
-                    try { await voice.speak({ text: excerpt }); voiceFace?.setState('success'); }
-                    catch (error) { voiceFace?.setState(error?.code === 'CANCELLED' ? 'idle' : 'error', error?.message); throw error; }
-                    finally { delete document.body.dataset.voiceState; }
+                    try {
+                        readStatus.textContent='Reading…';
+                        await voice.speak({text:excerpt,speed:Number(voicePrefs[0].value)||0.95,
+                            pitch:Number(voicePrefs[1].value)||1,language:voicePrefs[2].value||''});
+                        if(seq===speechSequence){ voiceFace?.setState('success'); readStatus.textContent='Finished.'; }
+                    }
+                    catch (error) { if(seq!==speechSequence)return; readStatus.textContent=error.message||'Voice unavailable.'; voiceFace?.setState(error?.code === 'CANCELLED' ? 'idle' : 'error', error?.message); throw error; }
+                    finally { if(seq===speechSequence) delete document.body.dataset.voiceState; }
                     return;
                 }
                 const engine = window.speechSynthesis;
@@ -2229,7 +2264,7 @@
             reducedMotion?.addEventListener?.('change', helpText);
             const syncMouthMode = () => {
                 const state = document.body.dataset.voiceState || document.body.dataset.wordState;
-                mouth.setMode(state === 'listening' ? 'listening' : state === 'working' ? 'thinking' : 'idle');
+                mouth.setMode(state === 'speaking' ? 'speaking' : state === 'listening' ? 'listening' : state === 'working' ? 'thinking' : 'idle');
             };
             if (typeof MutationObserver === 'function') new MutationObserver(syncMouthMode).observe(document.body, {attributes: true, attributeFilter: ['data-voice-state', 'data-word-state']});
             syncMouthMode();

@@ -9,7 +9,7 @@ import android.os.Looper;
 import android.speech.RecognitionListener;
 import android.speech.RecognizerIntent;
 import android.speech.SpeechRecognizer;
-import android.speech.tts.TextToSpeech;
+import com.robertm142w.theword.VoiceEngine;
 import android.speech.tts.UtteranceProgressListener;
 import android.speech.tts.Voice;
 
@@ -32,19 +32,12 @@ import java.util.Set;
 )
 public class WordVoicePlugin extends Plugin {
     private static final int LISTEN_TIMEOUT_MS = 25_000;
-    private static final int SPEAK_TIMEOUT_MS = 60_000;
-    private static final int MAX_REPLY_LENGTH = 600;
-
     private final Handler main = new Handler(Looper.getMainLooper());
     private PluginCall listeningCall;
     private RecognitionSession recognition;
     private SpeechRecognizer recognizer;
     private PluginCall speakingCall;
-    private TextToSpeech speech;
-    private Runnable speechTimeout;
-    private String utteranceId;
-    private int speechGeneration;
-    private boolean speechReady;
+    private VoiceEngine engine;
 
     @PluginMethod
     public void listen(PluginCall call) {
@@ -204,93 +197,24 @@ public class WordVoicePlugin extends Plugin {
             }
             finishSpeech("This reply was replaced.", "CANCELLED");
             speakingCall = call;
-            speechTimeout = () -> {
-                if (speakingCall != call) return;
-                finishSpeech("The speech engine timed out.", "TIMEOUT");
-                releaseSpeech();
-            };
-            main.postDelayed(speechTimeout, SPEAK_TIMEOUT_MS);
-            if (speechReady) {
-                startSpeech(call);
-            } else if (speech == null) {
-                int generation = ++speechGeneration;
-                speech = new TextToSpeech(getContext(), status -> main.post(() -> onSpeechReady(generation, status)));
-            }
+            engine = ((com.robertm142w.theword.MainActivity)getActivity()).wordVoice;
+            engine.setListener(new VoiceEngine.Listener() {
+                public void onReady() {}
+                public void onStart() { emitVoiceEvent("speaking"); }
+                public void onDone() { if (speakingCall == call) finishSpeech(null,null); }
+                public void onError(String msg) { if (speakingCall == call) finishSpeech(msg,"SPEECH_FAILED"); }
+                public void onRange(int start,int end) {
+                    JSObject word=new JSObject();
+                    word.put("start",start);
+                    word.put("end",end);
+                    notifyListeners("speechWord",word);
+                }
+            });
+            engine.setLanguage(requestedLocale(call));
+            engine.setSpeed((float)call.getData().optDouble("speed",0.93));
+            engine.setPitch((float)call.getData().optDouble("pitch",1.0));
+            engine.speak(text);
         });
-    }
-
-    private void onSpeechReady(int generation, int status) {
-        if (generation != speechGeneration) return;
-        if (status != TextToSpeech.SUCCESS) {
-            finishSpeech("The Android speech engine is unavailable.", "OFFLINE_UNAVAILABLE");
-            releaseSpeech();
-            return;
-        }
-        speechReady = true;
-        speech.setOnUtteranceProgressListener(new UtteranceProgressListener() {
-            @Override public void onStart(String id) {
-                main.post(() -> { if (id.equals(utteranceId)) emitVoiceEvent("speaking"); });
-            }
-            // Word boundaries from the speech engine drive the mouth animation (API 26+).
-            @Override public void onRangeStart(String id, int start, int end, int frame) {
-                main.post(() -> {
-                    if (!id.equals(utteranceId)) return;
-                    JSObject word = new JSObject();
-                    word.put("start", start);
-                    word.put("end", end);
-                    notifyListeners("speechWord", word);
-                });
-            }
-            @Override public void onDone(String id) { postSpeechResult(id, null); }
-            @Override public void onError(String id) { postSpeechResult(id, "The offline voice could not speak."); }
-            @Override public void onStop(String id, boolean interrupted) { postSpeechResult(id, "Speech was interrupted."); }
-        });
-        if (speakingCall != null) startSpeech(speakingCall);
-    }
-
-    private void postSpeechResult(String id, String message) {
-        main.post(() -> {
-            if (id.equals(utteranceId)) finishSpeech(message, "SPEECH_FAILED");
-        });
-    }
-
-    private void startSpeech(PluginCall call) {
-        Voice voice = embeddedVoice(requestedLocale(call), speech.getVoices());
-        if (voice == null || speech.setVoice(voice) != TextToSpeech.SUCCESS) {
-            finishSpeech("An installed offline voice was not available for this language.", "LANGUAGE_UNAVAILABLE");
-            return;
-        }
-        speech.setSpeechRate(0.93f);
-        utteranceId = java.util.UUID.randomUUID().toString();
-        String text = call.getString("text", "").trim();
-        int limit = Math.min(MAX_REPLY_LENGTH, TextToSpeech.getMaxSpeechInputLength());
-        if (text.length() > limit) {
-            int end = limit - 1;
-            if (Character.isHighSurrogate(text.charAt(end - 1))) end--;
-            text = text.substring(0, end).trim() + "…";
-        }
-        if (speech.speak(text, TextToSpeech.QUEUE_FLUSH, null, utteranceId) != TextToSpeech.SUCCESS) {
-            finishSpeech("The offline voice could not speak.", "SPEECH_FAILED");
-        }
-    }
-
-    private Voice embeddedVoice(Locale locale, Set<Voice> voices) {
-        if (voices == null) return null;
-        Voice bestVoice = null;
-        int bestScore = Integer.MIN_VALUE;
-        for (Voice voice : voices) {
-            if (voice.isNetworkConnectionRequired() ||
-                !voice.getLocale().getLanguage().equals(locale.getLanguage()) ||
-                (voice.getFeatures() != null &&
-                    voice.getFeatures().contains(TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED))) continue;
-            int score = voice.getQuality() - voice.getLatency() / 2;
-            if (locale.getCountry().equals(voice.getLocale().getCountry())) score += 1000;
-            if (score > bestScore) {
-                bestScore = score;
-                bestVoice = voice;
-            }
-        }
-        return bestVoice;
     }
 
     private Locale requestedLocale(PluginCall call) {
@@ -300,27 +224,14 @@ public class WordVoicePlugin extends Plugin {
     }
 
     private void finishSpeech(String message, String code) {
-        if (speechTimeout != null) main.removeCallbacks(speechTimeout);
-        speechTimeout = null;
-        utteranceId = null;
-        PluginCall call = speakingCall;
-        speakingCall = null;
-        if (call == null) return;
-        if (message == null) {
-            call.resolve();
-        } else {
-            if (speechReady) speech.stop();
-            call.reject(message, code);
+        PluginCall call=speakingCall;
+        speakingCall=null;
+        if(engine!=null) {
+            engine.setListener(null);
+            if(message!=null) engine.stop();
         }
-    }
-
-    private void releaseSpeech() {
-        speechGeneration++;
-        speechReady = false;
-        if (speech != null) {
-            speech.shutdown();
-            speech = null;
-        }
+        if(call==null) return;
+        if(message==null) call.resolve(); else call.reject(message,code);
     }
 
     @PluginMethod
@@ -334,7 +245,7 @@ public class WordVoicePlugin extends Plugin {
     private void cancelVoice() {
         finishRecognition(null, "Listening stopped.", "CANCELLED");
         finishSpeech("Speech stopped.", "CANCELLED");
-        releaseSpeech();
+        engine=null;
     }
 
     @Override
