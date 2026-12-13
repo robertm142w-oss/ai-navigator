@@ -572,6 +572,8 @@
     </aside>
     <script src="src/voice-face.js"></script>
     <link rel="stylesheet" href="components/mouth/the-mouth.css">
+    <link rel="stylesheet" href="render/opening.css">
+    <script type="module" src="render/opening.js"></script>
     <script src="src/the-mouth.js"></script>
     <script src="src/spatial-gesture-engine.js"></script>
     <script src="src/orb-stage.js"></script>
@@ -1703,7 +1705,7 @@
         const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)');
         const orbHelp = 'Tap the orb to speak, stop, or send. Hold for tasks. Swipe up for controls, down to share, left for the map, right for “Hey The Word.”';
         function syncMotionPreference() {
-            replayIntro.hidden = !!reducedMotion?.matches;
+            replayIntro.hidden = false;
             document.getElementById('emblem-help').textContent = reducedMotion?.matches
                 ? orbHelp + ' Your device has reduced motion enabled.' : orbHelp;
         }
