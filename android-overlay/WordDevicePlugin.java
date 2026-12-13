@@ -27,6 +27,56 @@ import com.getcapacitor.annotation.PermissionCallback;
 public class WordDevicePlugin extends Plugin {
     private String activeTorch;
 
+    // One guard per Capacitor plugin instance. Preferences survive renderer loss.
+    // No global lifecycle registration, WebView references or worker shutdown on UI.
+    private final android.os.Handler main = new android.os.Handler(android.os.Looper.getMainLooper());
+    private android.content.SharedPreferences boots;
+    private final String launchId = java.util.UUID.randomUUID().toString();
+    private boolean ready;
+    private boolean destroyed;
+    private boolean recovering;
+
+    @Override
+    public void load() {
+        super.load();
+        boots = getContext().getApplicationContext().getSharedPreferences(
+                "the_word_cold_boot", android.content.Context.MODE_PRIVATE);
+        int previous = boots.getInt("interrupted", 0);
+        if (boots.contains("pending")) previous = Math.min(2, previous + 1);
+        recovering = previous >= 2;
+        boots.edit().putInt("interrupted", previous).putString("pending", launchId).apply();
+    }
+
+    private boolean ownsPendingLaunch() {
+        return boots != null && launchId.equals(boots.getString("pending", null));
+    }
+
+    @PluginMethod
+    public void uiReady(PluginCall call) {
+        main.post(() -> {
+            if (destroyed || (!ready && !ownsPendingLaunch())) {
+                call.reject("Launch superseded");
+                return;
+            }
+            JSObject result = new JSObject();
+            result.put("recovering", !ready && recovering);
+            if (!ready) {
+                ready = true;
+                boots.edit().remove("pending").remove("interrupted").apply();
+            }
+            call.resolve(result);
+        });
+    }
+
+    @Override
+    protected void handleOnDestroy() {
+        destroyed = true;
+        if (ownsPendingLaunch() && getActivity().isFinishing()) {
+            boots.edit().remove("pending").apply();
+        }
+        super.handleOnDestroy();
+    }
+
     @PluginMethod
     public void openCamera(PluginCall call) {
         getActivity().runOnUiThread(() -> {

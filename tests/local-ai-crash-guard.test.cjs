@@ -133,3 +133,44 @@ test('location requests use the device and handle denial without loading AI', as
     assert.equal(app.workers.length, 0);
   }
 });
+
+test('offline cold start never starts a download or proposal worker', async () => {
+  const app = launch(new Map(), {onLine:false});
+  for (const proposal of [false,true]) {
+    await app.env.sendMessage({request:'Explain gravity',proposal});
+    assert.match(app.get('response').textContent,/Offline tools/);
+    assert.equal(app.workers.length,0);
+  }
+  await app.env.sendMessage({request:'10 - 7'});
+  assert.match(app.get('response').textContent,/3/);
+});
+test('offline still allows the loaded model and respects owner cancellation', async () => {
+  const net = {onLine:true};
+  const app = launch(new Map(),net);
+  const first = app.ask();
+  app.workers[0].onmessage({data:{reply:'ready'}});
+  await first;
+  net.onLine = false;
+  const next = app.ask();
+  app.workers[0].onmessage({data:{reply:'local'}});
+  assert.equal(await next,'local');
+  app.get('ownerEnable').checked = false;
+  await assert.rejects(app.ask());
+  assert.equal(app.workers.length,1);
+});
+
+test('offline cold boot preserves the existing pause and stays local', async () => {
+  const storage = new Map([[PAUSED,'startup']]);
+  const app = launch(storage, {onLine:false});
+  await assert.rejects(app.ask(), /interrupted launches/);
+  assert.equal(storage.get(PAUSED),'startup');
+  assert.equal(app.workers.length,0);
+});
+test('download failures leave local help and release the controls', async () => {
+  const app = launch(new Map(),{onLine:true});
+  const pending = app.env.sendMessage({request:'Explain gravity'});
+  app.workers[0].onmessage({data:{error:'Failed to fetch'}});
+  await pending;
+  assert.match(app.get('response').textContent,/Offline tools/);
+  assert.equal(app.get('aiSend').disabled,false);
+});

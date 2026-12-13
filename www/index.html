@@ -477,7 +477,7 @@
                     <option value="ember">Ember</option>
                 </select>
             </div>
-            <p class="hint"><a href="orb-game.html">Play Orb Trials</a> · <a href="spatial-demo.html">Spatial engine demo</a></p>
+            <p class="hint"><a href="orb-game.html">Play Orb Trials</a> · <a href="spatial-demo.html">Spatial engine demo</a> · <a href="render/index.html">Preview the new Mouth</a></p>
             <button type="button" id="replay-intro" hidden>Replay opening animation</button>
             <h3 class="settings-group">Reset to defaults</h3>
             <p class="hint">Restores gestures, spatial commands, orb position and display settings. Saved lessons, memory and pairing are kept.</p>
@@ -728,7 +728,7 @@
         // and local AI is paused on next launch instead of crashing again in a loop.
         const aiCrashMarkerKey = 'the-word-local-ai-in-progress-v1';
         const aiPausedKey = 'the-word-local-ai-paused-v1';
-        const aiPausedMessage = 'Local AI is paused on this device because the app closed while the model was loading. Turn "Allow AI model download" off and on to try again, or try the smaller model.';
+        const aiPausedMessage = aiStore('get', aiPausedKey) === 'startup' ? 'AI paused after interrupted launches. Turn AI off and on to retry.' : 'Local AI is paused on this device because the app closed while the model was loading. Turn "Allow AI model download" off and on to try again, or try the smaller model.';
         function aiStore(action, key, value) {
             try { return action === 'get' ? localStorage.getItem(key) : action === 'set' ? localStorage.setItem(key, value) : localStorage.removeItem(key); } catch { return null; }
         }
@@ -819,9 +819,16 @@
             return worker;
         }
 
+        const offlineHelp = 'Offline tools available. Try “10 - 7”, “what time is it?”, “where am I?” or a saved lesson.';
+        function offlineWithoutModel() {
+            return typeof navigator !== 'undefined' && navigator.onLine === false &&
+                (!aiWorker || aiWorkerDtype !== (compactModel.checked ? 'q8' : 'q4'));
+        }
+
         function isolatedAsk(role, task, progress) {
             if (!document.getElementById('ownerEnable').checked) return Promise.reject(new Error(cancelledMessage));
             if (localAIPaused()) return Promise.reject(new Error(aiPausedMessage));
+            if (offlineWithoutModel()) return Promise.reject(new Error(offlineHelp));
             return new Promise((resolve, reject) => {
                 if (currentInference) {
                     reject(new Error('Local AI is already working.'));
@@ -867,7 +874,7 @@
                     return reply.replaceAll('\u0000', '').slice(0, 4000);
                 } catch (error) {
                     const cancelled = error.message === cancelledMessage;
-                    const canRetry = attempt === 1 && !cancelled && /network|failed to fetch/i.test(error.message);
+                    const canRetry = attempt === 1 && !cancelled && (typeof navigator === "undefined" || navigator.onLine !== false) && /network|failed to fetch/i.test(error.message);
                     mark(cancelled ? 'interrupted' : canRetry ? 'retrying' : 'failed', attempt);
                     if (!canRetry) throw error;
                 }
@@ -1162,6 +1169,11 @@
                 }
             }
             if (!document.getElementById('ownerEnable').checked) { aiStatus.textContent = 'Enable AI first to permit model downloads.'; return; }
+            if (!localAIPaused() && offlineWithoutModel()) {
+                aiStatus.textContent = 'Offline • Model unavailable';
+                output.textContent = offlineHelp;
+                return;
+            }
             aiStatus.textContent = 'AI working…';
             button.disabled = true;
             compactModel.disabled = true;
@@ -1181,6 +1193,10 @@
                 if (error.message === cancelledMessage) {
                     aiStatus.textContent = document.getElementById('ownerEnable').checked ? 'Local AI stopped.' : 'Local AI is off.';
                     output.textContent = cancelledMessage;
+                } else if (error.message !== aiPausedMessage &&
+                    (offlineWithoutModel() || /network|failed to fetch|download|importing a module/i.test(error.message))) {
+                    aiStatus.textContent = 'Model unavailable';
+                    output.textContent = offlineHelp;
                 } else {
                     aiStatus.textContent = 'Local AI failed.';
                     output.textContent = String(error?.message || error) + (error?.message === aiPausedMessage ? '' : '\nCheck your connection for the first model download and try again.');
@@ -2392,6 +2408,23 @@
                 roam: () => !!spatialStage?.roam(),     // play the off-screen excursion now (animation only)
                 on: (name, fn) => { if (['zone', 'command', 'mappings', 'proposals', 'settings'].includes(name)) spatial.on(name, fn); },
             });
+        }
+        // Report readiness only once the controls have painted in a visible document.
+        if (deviceTools?.uiReady && window.requestAnimationFrame) {
+            const reportReady = () => {
+                if (document.hidden) return;
+                document.removeEventListener('visibilitychange', reportReady);
+                window.requestAnimationFrame(() => window.requestAnimationFrame(() => {
+                    deviceTools.uiReady().then(({recovering}) => {
+                        if (recovering && !currentInference && !localAIPaused()) {
+                            aiStore('set', aiPausedKey, 'startup');
+                            commandStatus.textContent = 'AI paused after interrupted launches. Turn AI off and on to retry.';
+                        }
+                    }).catch(() => {});
+                }));
+            };
+            if (document.hidden) document.addEventListener('visibilitychange', reportReady);
+            else reportReady();
         }
     </script>
 </body>
