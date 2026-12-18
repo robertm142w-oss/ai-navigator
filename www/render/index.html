@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>The Mouth • The Word</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at center,#102947,#050d1c 70%);color:#e8f8ff;font:16px/1.45 system-ui;text-align:center;min-height:100dvh;padding:24px 14px}
+main{max-width:480px;margin:auto}header,footer{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+a{color:#91ebff;text-decoration:none;padding:12px 0}small{color:#8cd2e4;letter-spacing:.14em}h1{margin:22px 0 0;font-size:30px}
+canvas{width:min(89vw,48dvh,390px);aspect-ratio:1;height:auto;touch-action:none;display:block;margin:10px auto}
+button,select{font:inherit;padding:12px 15px;border-radius:24px;background:#0d2542;color:white;border:1px solid #35718e;flex:1}
+#earth{background:#8aebff;color:#092540}p{color:#b5c8d9}
+</style></head><body><main>
+<header><a href="../index.html">← The Word</a><small>ORB PREVIEW</small></header>
+<h1>The Mouth</h1><p id="status" role="status">Opening preview…</p>
+<canvas width="360" height="360" aria-label="Interactive orb"></canvas>
+<footer><select hidden aria-label="Orb color"></select><button id="earth">Earth</button><button id="replay">Replay</button></footer>
+<p>Swipe the orb to spin it. Pinch to change depth.</p>
+</main><script src="face.js"></script><script type="module">
+import {WordMediaRenderer,PRESETS} from './media-renderer.js';
+import {WordNavOrbController} from './nav-orb-controller.js';
+const canvas=document.querySelector('canvas'), colors=document.querySelector('select');
+const status=document.querySelector('#status'), earth=document.querySelector('#earth');
+const replay=document.querySelector('#replay');
+for(const [key,preset] of Object.entries(PRESETS)) colors.add(new Option(preset.label,key));
+let orb,control;
+function stop(){control?.dispose();orb?.dispose();control=orb=null}
+function start(){
+  stop();
+  try {
+    orb=new WordMediaRenderer(canvas,{preset:colors.value,maxPixelRatio:1.5});
+    if(!orb.program && !orb.ctx2d) throw Error();
+    control=new WordNavOrbController(canvas,orb,(event,data)=>{
+      if(event==='statechange') earth.textContent=data.mode==='earth'?'Orb':'Earth';
+    });
+    earth.textContent='Earth';
+    status.textContent=orb.ctx2d?'2D mode':'3D mode';
+    orb.startRenderLoop();orb.playIntro();
+  }catch{stop();status.textContent='Preview unavailable. Return to The Word to use the original orb.'}
+}
+colors.onchange=start;earth.onclick=()=>control?.toggleEarthMorph();replay.onclick=start;
+window.addEventListener('resize',()=>orb?.resize());
+document.addEventListener('visibilitychange',()=>document.hidden?stop():start());
+window.addEventListener('pagehide',stop);
+window.addEventListener('pageshow',()=>{if(!orb&&!document.hidden)start()});
+start();
+</script></body></html>
