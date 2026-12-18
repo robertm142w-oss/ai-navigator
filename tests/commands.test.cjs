@@ -264,3 +264,25 @@ test('wake phrase test only dispatches commands addressed to The Word', async ()
     assert.equal(opens, 2);
     assert.equal(elements.get('wake-stop').hidden, true);
 });
+
+
+test('low-light requests offer the flashlight and require a matching confirmation', async () => {
+    const actions = [];
+    const {run, elements, requests} = loadCommands({
+        WordDevice: {setTorch: async ({enabled}) => actions.push(enabled)}
+    });
+
+    await run('It’s too dark in here');
+    assert.match(elements.get('response').textContent, /Want me to turn on the flashlight/);
+    assert.deepEqual(actions, []);
+    assert.deepEqual(requests, []);
+    await run('Yes, please');
+    assert.deepEqual(actions, [true]);
+
+    await run("I can't see where I'm going");
+    await run('No thanks');
+    await run('Yes');
+    await run('This photo is too dark');
+    await run('Yes');
+    assert.deepEqual(actions, [true]);
+});

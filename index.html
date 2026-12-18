@@ -1005,10 +1005,29 @@
             }
         }
 
+        let flashlightOfferExpiresAt = 0;
+
         async function runCommand() {
             const command = commandInput.value.trim();
             if (!command) return;
-            const name = command.toLowerCase().replace(/[.!?]+$/, '');
+            let name = command.toLowerCase().replace(/[’‘]/g, "'").replace(/[.!?]+$/, '').replace(/\s+/g, ' ');
+            const canConfirmFlashlight = Date.now() < flashlightOfferExpiresAt;
+            flashlightOfferExpiresAt = 0;
+
+            if (canConfirmFlashlight && /^(yes(?:,? please)?|yeah|sure)$/.test(name)) {
+                name = 'flashlight on';
+            } else if (canConfirmFlashlight && /^(no(?:,? thanks)?|cancel|never mind)$/.test(name)) {
+                displayReply('Okay.');
+                return;
+            } else if (/^(?:it(?:'s| is) too dark(?: in here| here| to see)?|i (?:can't|cannot) see where i(?:'m| am) going)$/.test(name)) {
+                if (typeof deviceTools?.setTorch !== 'function') {
+                    displayReply('Flashlight control is unavailable on this device.');
+                    return;
+                }
+                flashlightOfferExpiresAt = Date.now() + 30_000;
+                displayReply('Want me to turn on the flashlight? Say yes or no.');
+                return;
+            }
             if (/^(?:(?:check|calculate|what is|what's) +)?(?:the +)?(?:absolute +)?difference\b/i.test(name)) {
                 const calculation = checkIntegerDifference(name.replace(/^(?:check|calculate|what is|what's) +/i, ''));
                 if (!calculation) {
