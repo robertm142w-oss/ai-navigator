@@ -1,0 +1,902 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ASRM PRISM — Causal-Light 3D Branching Visualizer</title>
+  <link rel="stylesheet" href="vendor/prism-tailwind.css">
+  <script src="vendor/three.min.js"></script>
+  <style>
+    /* Base reset and full-viewport dark charcoal-gray canvas styling */
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background-color: #0b0d10;
+      color: #e5e7eb;
+      font-family: "Inter", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      -webkit-user-select: none;
+      user-select: none;
+      touch-action: none;
+    }
+
+    #canvas-wrap {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      z-index: 1;
+    }
+
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+
+    /* Custom range slider aesthetics matching ASRM dark HUD */
+    input[type="range"].asrm-slider {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 100%;
+      height: 6px;
+      border-radius: 9999px;
+      background: #242933;
+      outline: none;
+    }
+
+    input[type="range"].asrm-slider::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 16px;
+      height: 16px;
+      border-radius: 9999px;
+      background: #e5e7eb;
+      border: 2px solid #0b0d10;
+      box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.25);
+      cursor: pointer;
+    }
+
+    input[type="range"].asrm-slider::-moz-range-thumb {
+      width: 16px;
+      height: 16px;
+      border-radius: 9999px;
+      background: #e5e7eb;
+      border: 2px solid #0b0d10;
+      box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.25);
+      cursor: pointer;
+    }
+
+    /* Subtle scrollbars for compact mobile HUD */
+    .hud-scroll::-webkit-scrollbar {
+      width: 5px;
+    }
+    .hud-scroll::-webkit-scrollbar-thumb {
+      background: rgba(148, 163, 184, 0.25);
+      border-radius: 9999px;
+    }
+  </style>
+</head>
+<body>
+<a href="../index.html" style="position:fixed;z-index:10000;right:10px;top:10px;background:#182638;color:white;padding:8px 12px;border-radius:8px">← The Word</a>
+
+  <!-- Full-viewport 3D WebGL mount -->
+  <div id="canvas-wrap"></div>
+
+  <!-- Top-left compact title & quick actions -->
+  <header class="fixed top-3 left-3 z-20 flex flex-wrap items-center gap-2 rounded-xl border border-slate-700/70 bg-zinc-950/85 px-3.5 py-2.5 backdrop-blur-md shadow-xl">
+    <div>
+      <div class="flex items-center gap-2">
+        <span class="inline-block h-2 w-2 rounded-full bg-amber-400"></span>
+        <h1 class="text-xs sm:text-sm font-semibold tracking-wide text-slate-100">
+          ASRM PRISM <span class="text-slate-400 font-normal">// Causal-Light 3D</span>
+        </h1>
+      </div>
+      <p class="text-[11px] text-slate-400 hidden sm:block">
+        Drag/touch to orbit · Pinch/scroll to zoom · Central "One" with mirrored &amp; depth cones
+      </p>
+    </div>
+    <div class="flex items-center gap-1.5 ml-1">
+      <button
+        id="btn-auto-rotate"
+        type="button"
+        class="rounded-lg border border-slate-700 bg-zinc-900 px-2.5 py-1.5 text-[11px] font-medium text-slate-200 hover:bg-zinc-800 active:scale-[0.98] transition"
+        aria-pressed="true"
+      >
+        Auto: ON
+      </button>
+      <button
+        id="btn-reset-view"
+        type="button"
+        class="rounded-lg border border-slate-700 bg-zinc-900 px-2.5 py-1.5 text-[11px] font-medium text-slate-200 hover:bg-zinc-800 active:scale-[0.98] transition"
+      >
+        Reset
+      </button>
+      <button
+        id="btn-toggle-hud"
+        type="button"
+        class="rounded-lg border border-slate-700 bg-zinc-900 px-2.5 py-1.5 text-[11px] font-medium text-slate-200 hover:bg-zinc-800 active:scale-[0.98] transition md:hidden"
+      >
+        HUD
+      </button>
+    </div>
+  </header>
+
+  <!-- Right/bottom responsive HUD panel -->
+  <aside
+    id="hud-panel"
+    class="fixed bottom-3 left-3 right-3 md:left-auto md:top-3 md:bottom-auto md:right-3 md:w-80 z-20 max-h-[52vh] md:max-h-[calc(100vh-1.5rem)] overflow-y-auto hud-scroll rounded-xl border border-slate-700/70 bg-zinc-950/88 p-4 backdrop-blur-md shadow-2xl space-y-4"
+  >
+    <!-- Gravity vs. Light tension control (kept as an active ratio, never collapsed into cancellation) -->
+    <section class="space-y-1.5">
+      <div class="flex items-center justify-between text-xs">
+        <label for="slider-tension" class="font-medium text-slate-200">
+          Gravity vs. Light Tension
+        </label>
+        <span id="val-tension" class="font-mono text-[11px] text-amber-300">50 : 50</span>
+      </div>
+      <input
+        id="slider-tension"
+        type="range"
+        min="0"
+        max="100"
+        value="50"
+        class="asrm-slider"
+      />
+      <div class="flex justify-between text-[10px] text-slate-400">
+        <span>Light / Null (G4)</span>
+        <span>Active Ratio</span>
+        <span>Gravity / Merge (G3)</span>
+      </div>
+    </section>
+
+    <!-- Turn / phase-flip angle slider -->
+    <section class="space-y-1.5">
+      <div class="flex items-center justify-between text-xs">
+        <label for="slider-turn" class="font-medium text-slate-200">
+          Turn / Phase-Flip Angle
+        </label>
+        <span id="val-turn" class="font-mono text-[11px] text-sky-300">0° (0.00π)</span>
+      </div>
+      <input
+        id="slider-turn"
+        type="range"
+        min="0"
+        max="180"
+        value="0"
+        class="asrm-slider"
+      />
+      <div class="flex justify-between text-[10px] text-slate-400">
+        <span>0° Direct</span>
+        <span>90° Orthogonal</span>
+        <span>180° Inverted</span>
+      </div>
+    </section>
+
+    <!-- Branching layer toggles -->
+    <section class="space-y-2">
+      <div class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+        Branching Layers
+      </div>
+      <div class="grid grid-cols-2 gap-2 text-xs">
+        <button
+          id="toggle-x"
+          type="button"
+          data-active="true"
+          class="layer-btn flex items-center justify-between rounded-lg border border-slate-600 bg-zinc-800/90 px-3 py-2 text-slate-100 transition"
+        >
+          <span>Mirror X</span>
+          <span class="h-2 w-2 rounded-full bg-emerald-400"></span>
+        </button>
+        <button
+          id="toggle-y"
+          type="button"
+          data-active="true"
+          class="layer-btn flex items-center justify-between rounded-lg border border-slate-600 bg-zinc-800/90 px-3 py-2 text-slate-100 transition"
+        >
+          <span>Vertical Y</span>
+          <span class="h-2 w-2 rounded-full bg-emerald-400"></span>
+        </button>
+        <button
+          id="toggle-z"
+          type="button"
+          data-active="true"
+          class="layer-btn flex items-center justify-between rounded-lg border border-slate-600 bg-zinc-800/90 px-3 py-2 text-slate-100 transition"
+        >
+          <span>Depth Z</span>
+          <span class="h-2 w-2 rounded-full bg-emerald-400"></span>
+        </button>
+        <button
+          id="toggle-cones"
+          type="button"
+          data-active="true"
+          class="layer-btn flex items-center justify-between rounded-lg border border-slate-600 bg-zinc-800/90 px-3 py-2 text-slate-100 transition"
+        >
+          <span>Cone Edges</span>
+          <span class="h-2 w-2 rounded-full bg-emerald-400"></span>
+        </button>
+      </div>
+    </section>
+
+    <!-- Compact read-only PRISM gate readout -->
+    <section class="rounded-lg border border-slate-800 bg-zinc-900/90 p-3 space-y-1.5 text-[11px] font-mono">
+      <div class="flex items-center justify-between text-slate-400">
+        <span>PRISM GATE</span>
+        <span id="gate-status" class="rounded bg-slate-800 px-1.5 py-0.5 text-[10px] text-amber-300">
+          COUPLED
+        </span>
+      </div>
+      <div class="flex justify-between">
+        <span class="text-slate-400">Ratio (G / L):</span>
+        <span id="readout-ratio" class="text-slate-100">1.000</span>
+      </div>
+      <div class="flex justify-between">
+        <span class="text-slate-400">Tension Contrast:</span>
+        <span id="readout-contrast" class="text-slate-100">|G - L| / (G + L) = 0.00</span>
+      </div>
+      <div class="flex justify-between">
+        <span class="text-slate-400">Turn Operator:</span>
+        <span id="readout-turn" class="text-slate-100">cos(θ)=+1.00 · INV=OFF</span>
+      </div>
+    </section>
+  </aside>
+
+  <!-- Non-blocking fallback banner if WebGL is unavailable -->
+  <div
+    id="webgl-error"
+    class="hidden fixed inset-0 z-30 flex items-center justify-center bg-zinc-950 p-6 text-center"
+  >
+    <div class="max-w-md rounded-xl border border-slate-700 bg-zinc-900 p-5 space-y-2">
+      <h2 class="text-base font-semibold text-slate-100">WebGL Unavailable</h2>
+      <p class="text-xs text-slate-400">
+        This interactive 3D causal-light visualizer requires WebGL. Please enable hardware acceleration or open in a WebGL-capable browser.
+      </p>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      "use strict";
+
+      // -----------------------------------------------------------------------
+      // State & Configuration
+      // -----------------------------------------------------------------------
+      const state = {
+        tension: 0.5,         // 0 = pure Light/Null (G4), 1 = pure Gravity/Merge (G3)
+        turnDeg: 0,           // 0..180 degrees
+        autoRotate: true,
+        layers: {
+          x: true,
+          y: true,
+          z: true,
+          cones: true,
+        },
+      };
+
+      // Camera orbit state (supports mouse drag, single-finger drag, pinch zoom, wheel zoom)
+      const orbit = {
+        theta: 0.58,
+        phi: 1.18,
+        radius: 24,
+        minRadius: 9,
+        maxRadius: 52,
+        targetTheta: 0.58,
+        targetPhi: 1.18,
+        targetRadius: 24,
+        dragging: false,
+        lastX: 0,
+        lastY: 0,
+        pinchDist: null,
+      };
+
+      // -----------------------------------------------------------------------
+      // DOM References
+      // -----------------------------------------------------------------------
+      const wrap = document.getElementById("canvas-wrap");
+      const sliderTension = document.getElementById("slider-tension");
+      const sliderTurn = document.getElementById("slider-turn");
+      const valTension = document.getElementById("val-tension");
+      const valTurn = document.getElementById("val-turn");
+      const gateStatus = document.getElementById("gate-status");
+      const readoutRatio = document.getElementById("readout-ratio");
+      const readoutContrast = document.getElementById("readout-contrast");
+      const readoutTurn = document.getElementById("readout-turn");
+      const btnAutoRotate = document.getElementById("btn-auto-rotate");
+      const btnResetView = document.getElementById("btn-reset-view");
+      const btnToggleHud = document.getElementById("btn-toggle-hud");
+      const hudPanel = document.getElementById("hud-panel");
+      const errorBox = document.getElementById("webgl-error");
+
+      // -----------------------------------------------------------------------
+      // Procedural Textures (no external image URLs)
+      // -----------------------------------------------------------------------
+      function createGlobeTexture() {
+        const canvas = document.createElement("canvas");
+        canvas.width = 256;
+        canvas.height = 128;
+        const ctx = canvas.getContext("2d");
+
+        // Monochrome continental/cloud-band texture inspired by the causal globe motif
+        ctx.fillStyle = "#1c222b";
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+        // Deterministic pseudo-random bands & landmasses
+        let seed = 42;
+        const rand = () => {
+          seed = (seed * 1664525 + 1013904223) % 4294967296;
+          return seed / 4294967296;
+        };
+
+        for (let i = 0; i < 42; i++) {
+          const x = rand() * canvas.width;
+          const y = rand() * canvas.height;
+          const rx = 10 + rand() * 34;
+          const ry = 6 + rand() * 18;
+          const shade = Math.floor(75 + rand() * 130);
+          ctx.fillStyle = `rgba(${shade}, ${shade + 4}, ${shade + 10}, 0.45)`;
+          ctx.beginPath();
+          ctx.ellipse(x, y, rx, ry, rand() * Math.PI, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        // Subtle latitude/longitude causal contours
+        ctx.strokeStyle = "rgba(226, 232, 240, 0.14)";
+        ctx.lineWidth = 1;
+        for (let y = 16; y < canvas.height; y += 32) {
+          ctx.beginPath();
+          ctx.moveTo(0, y);
+          ctx.lineTo(canvas.width, y);
+          ctx.stroke();
+        }
+
+        const tex = new THREE.CanvasTexture(canvas);
+        tex.wrapS = THREE.RepeatWrapping;
+        tex.wrapT = THREE.ClampToEdgeWrapping;
+        return tex;
+      }
+
+      function createStarfield() {
+        const count = 900;
+        const positions = new Float32Array(count * 3);
+        let seed = 1337;
+        const rand = () => {
+          seed = (seed * 1664525 + 1013904223) % 4294967296;
+          return seed / 4294967296;
+        };
+
+        for (let i = 0; i < count; i++) {
+          const r = 42 + rand() * 58;
+          const theta = rand() * Math.PI * 2;
+          const phi = Math.acos(2 * rand() - 1);
+          positions[i * 3] = r * Math.sin(phi) * Math.cos(theta);
+          positions[i * 3 + 1] = r * Math.cos(phi);
+          positions[i * 3 + 2] = r * Math.sin(phi) * Math.sin(theta);
+        }
+
+        const geo = new THREE.BufferGeometry();
+        geo.setAttribute("position", new THREE.BufferAttribute(positions, 3));
+        const mat = new THREE.PointsMaterial({
+          color: 0xcbd5e1,
+          size: 0.35,
+          transparent: true,
+          opacity: 0.65,
+        });
+        return new THREE.Points(geo, mat);
+      }
+
+      // -----------------------------------------------------------------------
+      // Scene Initialization
+      // -----------------------------------------------------------------------
+      let renderer, scene, camera;
+      let rootGroup, junctionGroup, turnGroup;
+      let axisGroups = { x: null, y: null, z: null };
+      let coneEdgeMeshes = [];
+      let sphereMeshes = [];
+      let centerSphere, centerHalo;
+      let globeTex;
+
+      function initThree() {
+        try {
+          renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
+        } catch (err) {
+          errorBox.classList.remove("hidden");
+          return false;
+        }
+
+        if (!renderer.getContext()) {
+          errorBox.classList.remove("hidden");
+          return false;
+        }
+
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+        renderer.setSize(wrap.clientWidth, wrap.clientHeight);
+        renderer.toneMapping = THREE.ACESFilmicToneMapping;
+        renderer.toneMappingExposure = 1.15;
+        wrap.innerHTML = "";
+        wrap.appendChild(renderer.domElement);
+
+        scene = new THREE.Scene();
+        scene.background = new THREE.Color(0x0b0d10);
+        scene.fog = new THREE.FogExp2(0x0b0d10, 0.014);
+
+        camera = new THREE.PerspectiveCamera(
+          48,
+          wrap.clientWidth / Math.max(1, wrap.clientHeight),
+          0.1,
+          220
+        );
+
+        // Lighting: dual-regime feel (cool light/null rim + warm gravity/merge key)
+        const ambient = new THREE.AmbientLight(0x94a3b8, 0.55);
+        scene.add(ambient);
+
+        const lightKey = new THREE.DirectionalLight(0x7dd3fc, 1.25); // Light / G4 side
+        lightKey.position.set(16, 14, 18);
+        scene.add(lightKey);
+
+        const gravityKey = new THREE.DirectionalLight(0xfbbf24, 1.15); // Gravity / G3 side
+        gravityKey.position.set(-18, -10, -14);
+        scene.add(gravityKey);
+
+        const rimLight = new THREE.PointLight(0xe2e8f0, 0.9, 60);
+        rimLight.position.set(0, 12, 0);
+        scene.add(rimLight);
+
+        scene.add(createStarfield());
+
+        globeTex = createGlobeTexture();
+
+        rootGroup = new THREE.Group();
+        junctionGroup = new THREE.Group();
+        turnGroup = new THREE.Group();
+        rootGroup.add(junctionGroup);
+        junctionGroup.add(turnGroup);
+        scene.add(rootGroup);
+
+        buildCentralOne();
+        buildBranchingLayers();
+        updateCameraFromOrbit();
+        updateVisualsFromState();
+
+        return true;
+      }
+
+      // Central "The One" larger sphere + concentric causal rings
+      function buildCentralOne() {
+        const geo = new THREE.SphereGeometry(2.1, 40, 40);
+        const mat = new THREE.MeshStandardMaterial({
+          map: globeTex,
+          color: 0xe2e8f0,
+          roughness: 0.55,
+          metalness: 0.15,
+        });
+        centerSphere = new THREE.Mesh(geo, mat);
+        junctionGroup.add(centerSphere);
+
+        // Concentric / fanning causal shell around the center
+        const haloGeo = new THREE.TorusGeometry(2.85, 0.035, 16, 96);
+        const haloMat = new THREE.MeshBasicMaterial({
+          color: 0x94a3b8,
+          transparent: true,
+          opacity: 0.45,
+        });
+        centerHalo = new THREE.Mesh(haloGeo, haloMat);
+        junctionGroup.add(centerHalo);
+
+        const halo2 = new THREE.Mesh(
+          new THREE.TorusGeometry(3.35, 0.02, 12, 96),
+          new THREE.MeshBasicMaterial({
+            color: 0x38bdf8,
+            transparent: true,
+            opacity: 0.25,
+          })
+        );
+        halo2.rotation.x = Math.PI / 2;
+        junctionGroup.add(halo2);
+      }
+
+      // Helper to create a tapered causal cone / frustum connecting parent -> child along +X local axis
+      function createCausalCone(pStart, pEnd, rStart, rEnd, colorHex) {
+        const dir = new THREE.Vector3().subVectors(pEnd, pStart);
+        const len = dir.length();
+        const mid = new THREE.Vector3().addVectors(pStart, pEnd).multiplyScalar(0.5);
+
+        const coneGeo = new THREE.CylinderGeometry(rEnd, rStart, len, 18, 1, true);
+        const coneMat = new THREE.MeshBasicMaterial({
+          color: colorHex,
+          transparent: true,
+          opacity: 0.14,
+          side: THREE.DoubleSide,
+          depthWrite: false,
+          blending: THREE.AdditiveBlending,
+        });
+        const cone = new THREE.Mesh(coneGeo, coneMat);
+        cone.position.copy(mid);
+
+        const up = new THREE.Vector3(0, 1, 0);
+        cone.quaternion.setFromUnitVectors(up, dir.clone().normalize());
+
+        // Wireframe / edge highlight for "Cone Edges" toggle
+        const edgeGeo = new THREE.EdgesGeometry(coneGeo);
+        const edgeMat = new THREE.LineBasicMaterial({
+          color: colorHex,
+          transparent: true,
+          opacity: 0.35,
+        });
+        const edges = new THREE.LineSegments(edgeGeo, edgeMat);
+        cone.add(edges);
+
+        coneEdgeMeshes.push({ cone, coneMat, edgeMat });
+        return cone;
+      }
+
+      // Build coarse-grained 3-tier causal branching along a given basis direction
+      function buildDirectionalTree(axisDir, secondaryDir, tertiaryDir, group, isNegativeSide) {
+        const sphereMatBase = new THREE.MeshStandardMaterial({
+          map: globeTex,
+          color: 0xcbd5e1,
+          roughness: 0.6,
+          metalness: 0.1,
+        });
+
+        // Tier 1: 2 nodes fanning out from central "One"
+        const tier1Dist = 5.4;
+        const tier1Spread = 1.65;
+        const tier1Radius = 0.95;
+
+        const tier1Coords = [-1, 1].map((sign) =>
+          axisDir
+            .clone()
+            .multiplyScalar(tier1Dist)
+            .addScaledVector(secondaryDir, sign * tier1Spread)
+        );
+
+        tier1Coords.forEach((pos, idx) => {
+          const mesh = new THREE.Mesh(
+            new THREE.SphereGeometry(tier1Radius, 24, 24),
+            sphereMatBase.clone()
+          );
+          mesh.position.copy(pos);
+          group.add(mesh);
+          sphereMeshes.push({ mesh, tier: 1, sign: isNegativeSide ? -1 : 1, branch: idx });
+
+          const start = axisDir.clone().multiplyScalar(1.85);
+          const coneColor = isNegativeSide ? 0xfbbf24 : 0x38bdf8;
+          group.add(createCausalCone(start, pos, 1.15, tier1Radius * 0.72, coneColor));
+
+          // Tier 2: 2 child nodes per Tier 1 node (coarse-grained merge / fan-out)
+          const tier2Dist = 9.3;
+          const tier2Spread = tier1Spread + 1.45;
+          const tier2Radius = 0.56;
+
+          [-1, 1].forEach((subSign, subIdx) => {
+            const pos2 = axisDir
+              .clone()
+              .multiplyScalar(tier2Dist)
+              .addScaledVector(secondaryDir, sign * tier2Spread + subSign * 0.72)
+              .addScaledVector(tertiaryDir, (subIdx === 0 ? -0.45 : 0.45));
+
+            const mesh2 = new THREE.Mesh(
+              new THREE.SphereGeometry(tier2Radius, 18, 18),
+              sphereMatBase.clone()
+            );
+            mesh2.position.copy(pos2);
+            group.add(mesh2);
+            sphereMeshes.push({ mesh: mesh2, tier: 2, sign: isNegativeSide ? -1 : 1, branch: subIdx });
+
+            const cone2 = createCausalCone(
+              pos,
+              pos2,
+              tier1Radius * 0.65,
+              tier2Radius * 0.68,
+              isNegativeSide ? 0xf59e0b : 0x7dd3fc
+            );
+            group.add(cone2);
+          });
+        });
+      }
+
+      function buildBranchingLayers() {
+        const xGroup = new THREE.Group();
+        const yGroup = new THREE.Group();
+        const zGroup = new THREE.Group();
+
+        const vx = new THREE.Vector3(1, 0, 0);
+        const vy = new THREE.Vector3(0, 1, 0);
+        const vz = new THREE.Vector3(0, 0, 1);
+
+        // Mirror X (left & right)
+        buildDirectionalTree(vx, vy, vz, xGroup, false);
+        buildDirectionalTree(vx.clone().negate(), vy, vz, xGroup, true);
+
+        // Vertical Y (up & down)
+        buildDirectionalTree(vy, vx, vz, yGroup, false);
+        buildDirectionalTree(vy.clone().negate(), vx, vz, yGroup, true);
+
+        // Depth Z (toward & away from camera)
+        buildDirectionalTree(vz, vx, vy, zGroup, false);
+        buildDirectionalTree(vz.clone().negate(), vx, vy, zGroup, true);
+
+        axisGroups = { x: xGroup, y: yGroup, z: zGroup };
+        turnGroup.add(xGroup, yGroup, zGroup);
+      }
+
+      // -----------------------------------------------------------------------
+      // State -> Visuals & PRISM Gate Readout
+      // -----------------------------------------------------------------------
+      function updateVisualsFromState() {
+        const g = state.tension;
+        const l = 1 - state.tension;
+
+        // Layer visibility
+        axisGroups.x.visible = state.layers.x;
+        axisGroups.y.visible = state.layers.y;
+        axisGroups.z.visible = state.layers.z;
+
+        coneEdgeMeshes.forEach(({ cone, coneMat, edgeMat }) => {
+          edgeMat.visible = state.layers.cones;
+          // Active tension modulates cone brightness without collapsing either regime to zero
+          const regimeBoost = 0.08 + 0.14 * Math.max(g, l);
+          coneMat.opacity = regimeBoost;
+          edgeMat.opacity = state.layers.cones ? 0.24 + 0.25 * (1 - Math.abs(g - l)) : 0;
+        });
+
+        // Turn / phase-flip pivots the branching junction smoothly
+        const rad = THREE.MathUtils.degToRad(state.turnDeg);
+        turnGroup.rotation.set(rad, rad * 0.5, rad * 0.25);
+
+        // Color-code spheres to keep Light (cyan/sky) vs. Gravity (amber) tension visible
+        const colorLight = new THREE.Color(0x7dd3fc);
+        const colorGravity = new THREE.Color(0xfbbf24);
+        const colorNeutral = new THREE.Color(0xe2e8f0);
+
+        sphereMeshes.forEach(({ mesh, sign }) => {
+          const base = sign > 0 ? colorLight.clone() : colorGravity.clone();
+          const mixFactor = sign > 0 ? g * 0.55 : l * 0.55;
+          mesh.material.color.copy(base).lerp(colorNeutral, 0.35).lerp(
+            sign > 0 ? colorGravity : colorLight,
+            mixFactor
+          );
+        });
+
+        // Central "One" scales slightly with tension contrast
+        const contrast = l + g > 0 ? Math.abs(g - l) / (g + l) : 0;
+        const pulseScale = 1 + (g - 0.5) * 0.18;
+        centerSphere.scale.setScalar(pulseScale);
+        centerHalo.material.color.copy(colorLight).lerp(colorGravity, g);
+        centerHalo.material.opacity = 0.3 + contrast * 0.45;
+
+        // HUD labels & read-only PRISM gate
+        const gPct = Math.round(g * 100);
+        const lPct = 100 - gPct;
+        valTension.textContent = `${gPct} : ${lPct}`;
+
+        const piFactor = (state.turnDeg / 180).toFixed(2);
+        valTurn.textContent = `${state.turnDeg}° (${piFactor}π)`;
+
+        const eps = 0.02;
+        const ratio = l <= eps ? "∞ (G-DOM)" : (g / Math.max(eps, l)).toFixed(3);
+        readoutRatio.textContent = ratio;
+        readoutContrast.textContent = `|G - L| / (G + L) = ${contrast.toFixed(2)}`;
+
+        const cosVal = Math.cos(rad).toFixed(2);
+        const invFlag = state.turnDeg >= 135 ? "ON" : state.turnDeg >= 45 ? "ORTH" : "OFF";
+        readoutTurn.textContent = `cos(θ)=${cosVal} · INV=${invFlag}`;
+
+        if (contrast < 0.15) {
+          gateStatus.textContent = "BALANCED";
+          gateStatus.className = "rounded bg-emerald-950/90 border border-emerald-700/60 px-1.5 py-0.5 text-[10px] text-emerald-300";
+        } else if (g > l) {
+          gateStatus.textContent = "G3 MERGE";
+          gateStatus.className = "rounded bg-amber-950/90 border border-amber-700/60 px-1.5 py-0.5 text-[10px] text-amber-300";
+        } else {
+          gateStatus.textContent = "G4 NULL";
+          gateStatus.className = "rounded bg-sky-950/90 border border-sky-700/60 px-1.5 py-0.5 text-[10px] text-sky-300";
+        }
+      }
+
+      // -----------------------------------------------------------------------
+      // Orbit Controls (Mouse + Touch + Pinch + Wheel)
+      // -----------------------------------------------------------------------
+      function updateCameraFromOrbit() {
+        orbit.phi = THREE.MathUtils.clamp(orbit.phi, 0.18, Math.PI - 0.18);
+        orbit.radius = THREE.MathUtils.clamp(orbit.radius, orbit.minRadius, orbit.maxRadius);
+
+        const sinPhi = Math.sin(orbit.phi);
+        camera.position.set(
+          orbit.radius * sinPhi * Math.sin(orbit.theta),
+          orbit.radius * Math.cos(orbit.phi),
+          orbit.radius * sinPhi * Math.cos(orbit.theta)
+        );
+        camera.lookAt(0, 0, 0);
+      }
+
+      function bindEvents() {
+        sliderTension.addEventListener("input", () => {
+          state.tension = Number(sliderTension.value) / 100;
+          updateVisualsFromState();
+        });
+
+        sliderTurn.addEventListener("input", () => {
+          state.turnDeg = Number(sliderTurn.value);
+          updateVisualsFromState();
+        });
+
+        btnAutoRotate.addEventListener("click", () => {
+          state.autoRotate = !state.autoRotate;
+          btnAutoRotate.textContent = state.autoRotate ? "Auto: ON" : "Auto: OFF";
+          btnAutoRotate.setAttribute("aria-pressed", String(state.autoRotate));
+        });
+
+        btnResetView.addEventListener("click", () => {
+          orbit.targetTheta = 0.58;
+          orbit.targetPhi = 1.18;
+          orbit.targetRadius = 24;
+          state.turnDeg = 0;
+          state.tension = 0.5;
+          sliderTurn.value = "0";
+          sliderTension.value = "50";
+          updateVisualsFromState();
+        });
+
+        btnToggleHud.addEventListener("click", () => {
+          hudPanel.classList.toggle("hidden");
+        });
+
+        const layerButtons = [
+          { el: document.getElementById("toggle-x"), key: "x" },
+          { el: document.getElementById("toggle-y"), key: "y" },
+          { el: document.getElementById("toggle-z"), key: "z" },
+          { el: document.getElementById("toggle-cones"), key: "cones" },
+        ];
+
+        layerButtons.forEach(({ el, key }) => {
+          el.addEventListener("click", () => {
+            state.layers[key] = !state.layers[key];
+            const active = state.layers[key];
+            el.setAttribute("data-active", String(active));
+            const dot = el.querySelector("span:last-child");
+            if (active) {
+              el.className = "layer-btn flex items-center justify-between rounded-lg border border-slate-600 bg-zinc-800/90 px-3 py-2 text-slate-100 transition";
+              dot.className = "h-2 w-2 rounded-full bg-emerald-400";
+            } else {
+              el.className = "layer-btn flex items-center justify-between rounded-lg border border-slate-800 bg-zinc-900/60 px-3 py-2 text-slate-500 transition";
+              dot.className = "h-2 w-2 rounded-full bg-slate-600";
+            }
+            updateVisualsFromState();
+          });
+        });
+
+        // Mouse drag rotation
+        const dom = renderer.domElement;
+        dom.addEventListener("mousedown", (e) => {
+          orbit.dragging = true;
+          orbit.lastX = e.clientX;
+          orbit.lastY = e.clientY;
+        });
+
+        window.addEventListener("mousemove", (e) => {
+          if (!orbit.dragging) return;
+          const dx = e.clientX - orbit.lastX;
+          const dy = e.clientY - orbit.lastY;
+          orbit.lastX = e.clientX;
+          orbit.lastY = e.clientY;
+          orbit.targetTheta -= dx * 0.0075;
+          orbit.targetPhi -= dy * 0.0075;
+        });
+
+        window.addEventListener("mouseup", () => {
+          orbit.dragging = false;
+        });
+
+        // Wheel zoom
+        dom.addEventListener(
+          "wheel",
+          (e) => {
+            e.preventDefault();
+            orbit.targetRadius += e.deltaY * 0.015;
+            orbit.targetRadius = THREE.MathUtils.clamp(
+              orbit.targetRadius,
+              orbit.minRadius,
+              orbit.maxRadius
+            );
+          },
+          { passive: false }
+        );
+
+        // Touch drag & pinch zoom
+        dom.addEventListener(
+          "touchstart",
+          (e) => {
+            if (e.touches.length === 1) {
+              orbit.dragging = true;
+              orbit.pinchDist = null;
+              orbit.lastX = e.touches[0].clientX;
+              orbit.lastY = e.touches[0].clientY;
+            } else if (e.touches.length === 2) {
+              orbit.dragging = false;
+              const dx = e.touches[0].clientX - e.touches[1].clientX;
+              const dy = e.touches[0].clientY - e.touches[1].clientY;
+              orbit.pinchDist = Math.hypot(dx, dy);
+            }
+          },
+          { passive: false }
+        );
+
+        dom.addEventListener(
+          "touchmove",
+          (e) => {
+            e.preventDefault();
+            if (e.touches.length === 1 && orbit.dragging) {
+              const dx = e.touches[0].clientX - orbit.lastX;
+              const dy = e.touches[0].clientY - orbit.lastY;
+              orbit.lastX = e.touches[0].clientX;
+              orbit.lastY = e.touches[0].clientY;
+              orbit.targetTheta -= dx * 0.0085;
+              orbit.targetPhi -= dy * 0.0085;
+            } else if (e.touches.length === 2 && orbit.pinchDist !== null) {
+              const dx = e.touches[0].clientX - e.touches[1].clientX;
+              const dy = e.touches[0].clientY - e.touches[1].clientY;
+              const dist = Math.hypot(dx, dy);
+              const delta = orbit.pinchDist - dist;
+              orbit.pinchDist = dist;
+              orbit.targetRadius = THREE.MathUtils.clamp(
+                orbit.targetRadius + delta * 0.06,
+                orbit.minRadius,
+                orbit.maxRadius
+              );
+            }
+          },
+          { passive: false }
+        );
+
+        dom.addEventListener("touchend", () => {
+          orbit.dragging = false;
+          orbit.pinchDist = null;
+        });
+
+        // Responsive resize
+        window.addEventListener("resize", () => {
+          const w = wrap.clientWidth;
+          const h = Math.max(1, wrap.clientHeight);
+          camera.aspect = w / h;
+          camera.updateProjectionMatrix();
+          renderer.setSize(w, h);
+        });
+      }
+
+      // -----------------------------------------------------------------------
+      // Animation Loop
+      // -----------------------------------------------------------------------
+      function animate() {
+        requestAnimationFrame(animate);
+
+        if (state.autoRotate && !orbit.dragging) {
+          orbit.targetTheta += 0.0025;
+        }
+
+        orbit.theta = THREE.MathUtils.lerp(orbit.theta, orbit.targetTheta, 0.1);
+        orbit.phi = THREE.MathUtils.lerp(orbit.phi, orbit.targetPhi, 0.1);
+        orbit.radius = THREE.MathUtils.lerp(orbit.radius, orbit.targetRadius, 0.1);
+        updateCameraFromOrbit();
+
+        // Subtle axial spin on central "One"
+        if (centerSphere) {
+          centerSphere.rotation.y += 0.002;
+        }
+
+        renderer.render(scene, camera);
+      }
+
+      window.addEventListener("load", () => {
+        if (initThree()) {
+          bindEvents();
+          animate();
+        }
+      });
+    })();
+  </script>
+</body>
+</html>

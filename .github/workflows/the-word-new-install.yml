@@ -4,7 +4,7 @@ name: The Word new install APK
 # Every later run is signed with the same key, so later APKs install over it as normal updates.
 on:
   push:
-    branches: [main, codex/word-repair]
+    branches: [codex/word-module-integration]
   workflow_dispatch:
 
 permissions:
@@ -19,7 +19,7 @@ jobs:
       EXPECTED_CERT: 2bb26a04ce6f383dde12c64bf63bae945133f13d17d46e308f9552b03d0d213c
     steps:
       - name: Version
-        run: echo "WORD_VERSION_CODE=$((100 + GITHUB_RUN_NUMBER))" >> "$GITHUB_ENV"
+        run: echo "WORD_VERSION_CODE=$((108 + GITHUB_RUN_NUMBER))" >> "$GITHUB_ENV"
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
@@ -36,11 +36,18 @@ jobs:
           packages: platform-tools platforms;android-35 build-tools;35.0.0
       - name: Run web regression tests
         run: node --test tests/*.cjs android-localai/web/*.test.cjs
+      - name: Verify original PRISM calculator gates
+        run: bash scripts/test-prism.sh
       - run: node scripts/prepare-web.cjs
       - name: Generate Capacitor Android project
         run: |
           npm init -y
-          npm install --save-exact @capacitor/core@7.4.3 @capacitor/cli@7.4.3 @capacitor/android@7.4.3
+          npm install --save-exact @capacitor/core@7.4.3 @capacitor/cli@7.4.3 @capacitor/android@7.4.3 @capacitor/filesystem@7 @capacitor/share@7 three@0.128.0 tailwindcss@3.4.17
+          mkdir -p www/tools/vendor
+          cp node_modules/three/build/three.min.js www/tools/vendor/three.min.js
+          cp node_modules/three/LICENSE www/tools/vendor/THREE-LICENSE.txt
+          printf '@tailwind base;\n@tailwind components;\n@tailwind utilities;\n' > "$RUNNER_TEMP/prism-tailwind.css"
+          npx tailwindcss -i "$RUNNER_TEMP/prism-tailwind.css" -o www/tools/vendor/prism-tailwind.css --content www/tools/prism.html --minify
           npx cap init "$WORD_APP_LABEL" "$WORD_APP_ID" --web-dir www
           node - <<'JS'
           const fs = require('node:fs');
@@ -126,6 +133,9 @@ jobs:
           grep -F "package: name='$WORD_APP_ID' versionCode='$WORD_VERSION_CODE'" "$RUNNER_TEMP/word-badging.txt"
           if grep -F application-debuggable "$RUNNER_TEMP/word-badging.txt"; then exit 1; fi
           unzip -p "$apk" assets/public/index.html | cmp - index.html
+          for file in tools/movie-maker.html tools/calculator.html tools/prism.html tools/vendor/three.min.js tools/vendor/prism-tailwind.css render/index.html; do
+            unzip -p "$apk" "assets/public/$file" | cmp - "www/$file"
+          done
           unzip -p "$apk" assets/public/src/pattern-engine.js | cmp - src/pattern-engine.js
           unzip -p "$apk" assets/public/python/pattern_team.py | cmp - python/pattern_team.py
           if unzip -l "$apk" | grep -Ei '\.(p12|jks|keystore)$'; then exit 1; fi

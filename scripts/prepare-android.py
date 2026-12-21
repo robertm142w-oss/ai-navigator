@@ -22,6 +22,10 @@ def prepare_android(app_id: str) -> None:
         raise FileNotFoundError(f"Run Capacitor Android setup first. Missing {activity}")
 
     overlay = ROOT / "android-overlay"
+    prism = source / "java/com/asrm/prism/math"
+    prism.mkdir(parents=True, exist_ok=True)
+    for name in ("UnitSafeCalculator.java", "PrismMathPlugin.java"):
+        shutil.copyfile(overlay / "prism" / name, prism / name)
     for package, filename in (("voice", "WordVoicePlugin.java"), ("share", "WordSharePlugin.java"), ("device", "WordDevicePlugin.java")):
         plugin = source / "java/com/example/ainavigator" / package
         plugin.mkdir(parents=True, exist_ok=True)
@@ -49,6 +53,7 @@ import com.example.ainavigator.device.WordDevicePlugin;
 import com.example.ainavigator.share.WordSharePlugin;
 import com.example.ainavigator.voice.WordVoicePlugin;
 import com.getcapacitor.BridgeActivity;
+import com.asrm.prism.math.PrismMathPlugin;
 import com.getcapacitor.WebViewListener;
 
 public class MainActivity extends BridgeActivity {{
@@ -64,6 +69,7 @@ public class MainActivity extends BridgeActivity {{
         registerPlugin(WordVoicePlugin.class);
         registerPlugin(WordDevicePlugin.class);
         registerPlugin(WordSharePlugin.class);
+        registerPlugin(PrismMathPlugin.class);
         super.onCreate(savedInstanceState);
         if (bridge != null) {{
             bridge.addWebViewListener(new WebViewListener() {{

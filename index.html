@@ -341,7 +341,8 @@
             .voice-mouth .lips { transition: none; }
             .voice-face[data-state="processing"] .voice-mouth .lips { animation: none; }
         }
-    </style>
+    .word-tools a{flex:0 0 auto;display:block;padding:10px 13px;border-radius:12px;border:1px solid #42617d;color:inherit;text-decoration:none;font-size:14px;white-space:nowrap}.word-tools a[aria-current]{background:#23496b}
+</style>
 </head>
 <body>
     <main class="app">
@@ -367,6 +368,15 @@
             </div>
             <p class="hint" id="emblem-help"></p>
         </header>
+        <nav aria-label="The Word tools" class="word-tools" style="display:flex;gap:8px;overflow:auto;padding:10px 0;align-items:center;">
+  <a href="index.html" aria-current="page">The Word</a>
+  <a href="tools/movie-maker.html">Movie Maker</a>
+  <a href="render/index.html">Mouth renderer</a>
+  <a href="tools/calculator.html">Calculator</a>
+  <a href="tools/prism.html">PRISM</a>
+  <a href="orb-game.html">Orb Trials</a>
+  <a href="spatial-demo.html">Spatial tools</a>
+</nav>
 
         <section class="surface word-reply-shell" id="reply-panel" aria-labelledby="reply-heading" hidden>
             <h2 id="reply-heading">Assistant</h2>
@@ -1142,6 +1152,26 @@
             );
         }
 
+        function openWordTool(prompt) {
+                const toolCommand = prompt.toLowerCase().replace(/[.!?]+$/, '').trim();
+                const toolRoutes = {
+                    'movie maker': 'tools/movie-maker.html', 'video editor': 'tools/movie-maker.html',
+                    'mouth renderer': 'render/index.html', 'mouth animation': 'render/index.html',
+                    'voice renderer': 'render/index.html', 'calculator': 'tools/calculator.html',
+                    'prism': 'tools/prism.html', 'prism visualizer': 'tools/prism.html',
+                    'orb trials': 'orb-game.html', 'spatial tools': 'spatial-demo.html'
+                };
+                const openTool = /^(?:please )?(?:open|launch|go to|show me) (?:the )?(.+)$/.exec(toolCommand);
+                const tool = openTool && Object.prototype.hasOwnProperty.call(toolRoutes, openTool[1]) ? toolRoutes[openTool[1]] : null;
+                if (tool) return (async () => {
+                    try { if (typeof stopTracking === 'function') stopTracking(); } catch {}
+                    try { await window.Capacitor?.Plugins?.WordVoice?.stop(); } catch {}
+                    window.location.assign(tool);
+                    return true;
+                })();
+            return false;
+        }
+
         async function sendMessage(options = {}) {
             const prompt = (options.request ?? document.getElementById('aiPrompt').value).trim().slice(0, 4000);
             const output = document.getElementById('response');
@@ -1150,6 +1180,22 @@
             if (button.disabled) return;
             if (!options.resume && !prompt) { aiStatus.textContent = 'Enter a question in the AI prompt box first.'; return; }
             if (!options.resume && !options.proposal) {
+                const opening = openWordTool(prompt);
+                if (opening) { await opening; return; }
+                const prismCalculation = /^prism calculate\s+(.+)$/i.exec(prompt);
+                if (prismCalculation) {
+                    const calculator = window.Capacitor?.Plugins?.PrismMath;
+                    if (!calculator) { output.textContent = 'PRISM calculator requires the Android app.'; return; }
+                    button.disabled = true;
+                    try {
+                        const result = await calculator.calculate({expression: prismCalculation[1]});
+                        output.textContent = result.success ? result.value + (result.unit ? ' ' + result.unit : '') : result.code + ': ' + result.message;
+                        aiStatus.textContent = 'PRISM calculator — offline';
+                    } catch (error) { output.textContent = String(error.message || error); }
+                    finally { button.disabled = false; }
+                    return;
+                }
+
                 if (isLocationQuestion(prompt)) {
                     button.disabled = true;
                     aiStatus.textContent = 'Requesting device location…';
@@ -1516,6 +1562,8 @@
             const command = commandInput.value.trim();
             if (!command) return;
             let name = command.toLowerCase().replace(/[’‘]/g, "'").replace(/[.!?]+$/, '').replace(/\s+/g, ' ');
+            const opening = typeof openWordTool === 'function' && openWordTool(command);
+            if (opening) { await opening; return; }
             if (/^i(?:'m| am) flyin(?:g|')?$/.test(name)) {
                 displayReply('Are you traveling by plane, or do you mean something else?');
                 return;
@@ -1618,7 +1666,7 @@
                 return;
             }
             if (/^(help|commands|what can you do)$/.test(name)) {
-                displayReply('Try “Check the difference between 10 and 7 is 9”, “Show diagnostics”, “Open permissions”, “Open camera”, “Flashlight on”, “Draft calendar event: Call Robert”, “Show task queue”, “Share reply”, “Resume proposal”, “Reflect on a decision”, “Should I walk or drive?”, “Record: walked to work went well”, “Remember the desk is left of the door”, “Train perspectives”, or “Propose an improvement: make task summaries shorter”.');
+                displayReply('Try “Check the difference between 10 and 7 is 9”, “Show diagnostics”, “Open Movie Maker”, “Open PRISM”, “Open calculator”, “PRISM calculate 1 km + 500 m”, “Open Mouth renderer”, “Open permissions”, “Open camera”, “Flashlight on”, “Draft calendar event: Call Robert”, “Show task queue”, “Share reply”, “Resume proposal”, “Reflect on a decision”, “Should I walk or drive?”, “Record: walked to work went well”, “Remember the desk is left of the door”, “Train perspectives”, or “Propose an improvement: make task summaries shorter”.');
                 return;
             }
             if (/^(open |show )?(settings|owner controls|permissions)$/.test(name)) {
