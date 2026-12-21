@@ -145,9 +145,16 @@ jobs:
           JAVA
           selected_alias="$(java "$RUNNER_TEMP/SelectSigningAlias.java" "$RUNNER_TEMP/navigator.p12")"
           echo "::add-mask::$selected_alias"
+          echo "Approved private key entry selected."
           "$signer" sign --ks "$RUNNER_TEMP/navigator.p12" --ks-type PKCS12 --ks-key-alias "$selected_alias" --ks-pass env:STORE_PASSWORD --key-pass env:KEY_PASSWORD --out "$RUNNER_TEMP/signed.apk" "$apk"
-          actual=$("$signer" verify --print-certs "$RUNNER_TEMP/signed.apk" | awk -F': ' '/certificate SHA-256 digest:/{print $2; exit}')
-          test "$(printf '%s' "$actual" | tr 'A-F' 'a-f')" = "$(printf '%s' "$EXPECTED_CERT" | tr -d ':' | tr 'A-F' 'a-f')"
+          cert_output=$("$signer" verify --print-certs "$RUNNER_TEMP/signed.apk")
+          actual=$(printf '%s\n' "$cert_output" | sed -nE 's/^.*certificate SHA-256 digest: ([[:xdigit:]]{64})$/\1/p')
+          expected="$(printf '%s' "$EXPECTED_CERT" | tr -d ':' | tr 'A-F' 'a-f')"
+          if [ "$(printf '%s' "$actual" | tr 'A-F' 'a-f')" != "$expected" ]; then
+            echo "::error::Signed APK certificate did not uniquely match the approved fingerprint."
+            exit 1
+          fi
+          echo "APK verified against the existing approved certificate."
           mv "$RUNNER_TEMP/signed.apk" "$apk"
 
       - name: Verify packaged AI interface
