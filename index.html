@@ -371,6 +371,7 @@
         <nav aria-label="The Word tools" class="word-tools" style="display:flex;gap:8px;overflow:auto;padding:10px 0;align-items:center;">
   <a href="index.html" aria-current="page">The Word</a>
   <a href="tools/movie-maker.html">Movie Maker</a>
+  <a href="tools/voice-studio/index.html">Voice Studio</a>
   <a href="render/index.html">Mouth renderer</a>
   <a href="tools/calculator.html">Calculator</a>
   <a href="tools/prism.html">PRISM</a>
@@ -1157,7 +1158,7 @@
                 const toolRoutes = {
                     'movie maker': 'tools/movie-maker.html', 'video editor': 'tools/movie-maker.html',
                     'mouth renderer': 'render/index.html', 'mouth animation': 'render/index.html',
-                    'voice renderer': 'render/index.html', 'calculator': 'tools/calculator.html',
+                    'voice renderer': 'render/index.html', 'voice studio': 'tools/voice-studio/index.html', 'voice changer': 'tools/voice-studio/index.html', 'audio editor': 'tools/voice-studio/index.html', 'calculator': 'tools/calculator.html',
                     'prism': 'tools/prism.html', 'prism visualizer': 'tools/prism.html',
                     'orb trials': 'orb-game.html', 'spatial tools': 'spatial-demo.html'
                 };
@@ -1666,7 +1667,7 @@
                 return;
             }
             if (/^(help|commands|what can you do)$/.test(name)) {
-                displayReply('Try “Check the difference between 10 and 7 is 9”, “Show diagnostics”, “Open Movie Maker”, “Open PRISM”, “Open calculator”, “PRISM calculate 1 km + 500 m”, “Open Mouth renderer”, “Open permissions”, “Open camera”, “Flashlight on”, “Draft calendar event: Call Robert”, “Show task queue”, “Share reply”, “Resume proposal”, “Reflect on a decision”, “Should I walk or drive?”, “Record: walked to work went well”, “Remember the desk is left of the door”, “Train perspectives”, or “Propose an improvement: make task summaries shorter”.');
+                displayReply('Try “Check the difference between 10 and 7 is 9”, “Show diagnostics”, “Open Movie Maker”, “Open Voice Studio”, “Open PRISM”, “Open calculator”, “PRISM calculate 1 km + 500 m”, “Open Mouth renderer”, “Open permissions”, “Open camera”, “Flashlight on”, “Draft calendar event: Call Robert”, “Show task queue”, “Share reply”, “Resume proposal”, “Reflect on a decision”, “Should I walk or drive?”, “Record: walked to work went well”, “Remember the desk is left of the door”, “Train perspectives”, or “Propose an improvement: make task summaries shorter”.');
                 return;
             }
             if (/^(open |show )?(settings|owner controls|permissions)$/.test(name)) {
@@ -2511,6 +2512,10 @@
             if (document.hidden) document.addEventListener('visibilitychange', reportReady);
             else reportReady();
         }
+        window.addEventListener?.('theword:command', event => {
+            const action = event?.detail?.action || event?.detail;
+            if (action === 'OPEN_VOICE_STUDIO' || action === 'voice-studio') void openWordTool('open voice studio');
+        });
     </script>
 </body>
 </html>
