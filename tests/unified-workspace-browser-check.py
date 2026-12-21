@@ -1,5 +1,5 @@
 """Offline test of integrated media workspace (real Chromium canvas and encoder)."""
-import functools, http.server, threading, io, wave, struct
+import functools, http.server, threading, io, wave, struct, os
 from pathlib import Path
 from playwright.sync_api import sync_playwright, expect
 root=Path(__file__).resolve().parents[1]/'www'
@@ -15,7 +15,7 @@ with http.server.ThreadingHTTPServer(('127.0.0.1',0),functools.partial(Handler,d
     threading.Thread(target=server.serve_forever,daemon=True).start()
     url=f'http://127.0.0.1:{server.server_port}'
     with sync_playwright() as p:
-        browser=p.chromium.launch(executable_path='/usr/bin/chromium',args=['--no-sandbox','--autoplay-policy=no-user-gesture-required'])
+        browser=p.chromium.launch(executable_path=os.environ.get('WORD_TEST_CHROMIUM','/usr/bin/chromium'),args=['--no-sandbox','--autoplay-policy=no-user-gesture-required'])
         page=browser.new_page(viewport={'width':412,'height':915},accept_downloads=True)
         errors=[]; external=[]
         page.on('pageerror',lambda e:errors.append(str(e)))
