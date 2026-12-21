@@ -1,3 +1,4 @@
+import {callBounded} from '../../unified/media-safety.js';
 /* Raphael's offline voice engine, with bounded inputs and lifecycle guards for Android. */
 export const VOICE_PRESETS = {
   natural: {label:'Natural',pitchSemitones:0,speed:1,robot:false,warmth:0},
@@ -36,7 +37,7 @@ export class VoiceEngine {
     this.recordedChunks=[];this.recordedBytes=0;
     let stream;
     try{
-      stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,channelCount:1}});
+      stream=await callBounded('Microphone permission',()=>navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,channelCount:1}}),30000,{onLateResolve:late=>late?.getTracks().forEach(t=>t.stop())});
       if(gen!==this.generation||this.disposed)throw Error('Recording cancelled.');
       this.mediaStream=stream;
       const mime=MediaRecorder.isTypeSupported?.('audio/webm;codecs=opus')?'audio/webm;codecs=opus':'';
@@ -80,7 +81,7 @@ export class VoiceEngine {
   }
   async decodeBlob(blob,gen=++this.generation){
     if(!blob?.size||blob.size>MAX_BYTES)throw Error('Choose an audio file smaller than 12 MB.');
-    const ctx=this.getContext();const decoded=await ctx.decodeAudioData(await blob.arrayBuffer());
+    const ctx=this.getContext();const decoded=await callBounded('Decode audio',async()=>ctx.decodeAudioData(await blob.arrayBuffer()),20000);
     if(gen!==this.generation||this.disposed)throw Error('Audio import cancelled.');
     if(!decoded.length||decoded.duration>MAX_SECONDS+1)throw Error('Choose a clip up to 60 seconds.');
     const mono=this._toMono(decoded,ctx);this.stopPreview();this.sourceBuffer=mono;return mono;
@@ -113,7 +114,7 @@ export class VoiceEngine {
   async preview(settings,onEnded){
     this.stopPreview();if(!this.sourceBuffer)throw Error('No audio loaded.');
     const ctx=this.getContext(),gen=this.generation;
-    if(ctx.state==='suspended')await ctx.resume();
+    if(ctx.state==='suspended')await callBounded('Resume audio',()=>ctx.resume(),8000);
     if(gen!==this.generation||this.disposed)return;
     const graph=this._buildGraph(ctx,this.sourceBuffer,settings);this.activeSource=graph;
     graph.source.onended=()=>{
@@ -135,7 +136,7 @@ export class VoiceEngine {
     if(!Offline)throw Error('Offline rendering unavailable.');
     const offline=new Offline(1,Math.max(1,Math.ceil(buffer.length/rate)),sampleRate);
     const graph=this._buildGraph(offline,buffer,settings);graph.source.start(0);
-    const rendered=await offline.startRendering();
+    const rendered=await callBounded('Render audio',()=>offline.startRendering(),30000);
     return encodeWavMono16(rendered.getChannelData(0),sampleRate);
   }
   dispose(){if(this.disposed)return;this.resetBuffer();this.disposed=true;if(this.ctx&&this.ctx!==this.sharedCtx&&this.ctx.state!=='closed')this.ctx.close().catch(()=>{});}

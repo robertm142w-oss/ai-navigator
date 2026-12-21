@@ -597,6 +597,7 @@
         <p>Change what each spot does in Permissions &amp; controls (corner icon) → Customize spatial commands.</p>
         <p>Try “Hello,” “Open camera,” “Should I walk or drive?” or “Show diagnostics.” Say “Resume proposal” to continue the latest saved proposal.</p>
     </aside>
+    <script src="src/word-safety.js"></script>
     <script src="src/voice-face.js"></script>
     <link rel="stylesheet" href="components/mouth/the-mouth.css">
     <link rel="stylesheet" href="render/opening.css">
@@ -640,7 +641,7 @@
             const session = ++navigationSession;
             statusDiv.textContent = 'Finding your location…';
             document.getElementById('start-btn').textContent = 'Stop navigation';
-            watchId = navigator.geolocation.watchPosition(position => {
+            try { watchId = navigator.geolocation.watchPosition(position => {
                 if (session !== navigationSession) return;
                 currentPos = position;
                 updateNav();
@@ -650,7 +651,7 @@
                 currentPos = null;
                 document.getElementById('scene').hidden = true;
                 statusDiv.textContent = 'Location error: ' + error.message;
-            }, { enableHighAccuracy: true, timeout: 20000 });
+            }, { enableHighAccuracy: true, timeout: 20000 }); } catch (error) { stopTracking(); statusDiv.textContent = 'Location is unavailable on this device.'; return; }
             window.addEventListener('deviceorientationabsolute', h, true);
             window.addEventListener('deviceorientation', h, true);
             try {
@@ -1189,13 +1190,22 @@
                     'orb trials': 'orb-game.html', 'spatial tools': 'spatial-demo.html'
                 };
                 const openTool = /^(?:please )?(?:open|launch|go to|show me) (?:the )?(.+)$/.exec(toolCommand);
-                const tool = openTool && Object.prototype.hasOwnProperty.call(toolRoutes, openTool[1]) ? toolRoutes[openTool[1]] : null;
+                const tool = openTool ? (window.WordSafety ? window.WordSafety.route(openTool[1]) : (Object.prototype.hasOwnProperty.call(toolRoutes, openTool[1]) ? toolRoutes[openTool[1]] : null)) : null;
                 if (tool) return (async () => {
                     try { if (typeof stopTracking === 'function') stopTracking(); } catch {}
-                    try { await window.Capacitor?.Plugins?.WordVoice?.stop(); } catch {}
-                    if(window.WordWorkspace?.has(tool)) return window.WordWorkspace.open(tool);
-                    window.location.assign(tool);
-                    return true;
+                    try {
+                        const safe = window.WordSafety;
+                        const stop = () => window.Capacitor?.Plugins?.WordVoice?.stop?.();
+                        try { await (safe ? safe.call('Stop microphone',stop,5000) : stop()); } catch {}
+                        if(window.WordWorkspace?.has(tool)) {
+                            const opened = await (safe ? safe.call('Open workspace',()=>window.WordWorkspace.open(tool),15000) : window.WordWorkspace.open(tool));
+                            if (!opened) safe?.notice();
+                            return true;
+                        }
+                        if (safe && ['animation','tools/movie-maker.html','tools/voice-studio/index.html','tools/calculator.html'].includes(tool)) { safe.notice(); return true; }
+                        window.location.assign(tool);
+                        return true;
+                    } catch (error) { window.WordSafety?.report(error); return true; }
                 })();
             return false;
         }
@@ -1210,13 +1220,14 @@
             if (!options.resume && !options.proposal) {
                 const opening = openWordTool(prompt);
                 if (opening) { await opening; return; }
+                if (window.WordSafety?.isUnwiredLaunch(prompt)) { output.textContent = window.WordSafety.FALLBACK; window.WordSafety.notice(); return; }
                 const prismCalculation = /^prism calculate\s+(.+)$/i.exec(prompt);
                 if (prismCalculation) {
                     const calculator = window.Capacitor?.Plugins?.PrismMath;
-                    if (!calculator) { output.textContent = 'PRISM calculator requires the Android app.'; return; }
+                    if (window.WordSafety ? !window.WordSafety.supports('prism calculate') : typeof calculator?.calculate !== 'function') { output.textContent = 'PRISM calculator requires the Android app.'; return; }
                     button.disabled = true;
                     try {
-                        const result = await calculator.calculate({expression: prismCalculation[1]});
+                        const result = await wordSafeCall('PRISM calculation', () => calculator.calculate({expression: prismCalculation[1]}));
                         output.textContent = result.success ? result.value + (result.unit ? ' ' + result.unit : '') : result.code + ': ' + result.message;
                         aiStatus.textContent = 'PRISM calculator — offline';
                     } catch (error) { output.textContent = String(error.message || error); }
@@ -1293,6 +1304,9 @@
             }
         }
         const commandInput = document.getElementById('aiPrompt');
+        const wordSafeCall = (label, fn, ms=15000, options={}) => window.WordSafety ? window.WordSafety.call(label,fn,ms,options) : Promise.resolve().then(fn);
+        const wordVoiceStop = () => wordSafeCall('Stop voice',()=>voice?.stop?.(),5000);
+        const wordListen = () => wordSafeCall('Listen',()=>voice.listen(),45000,{onTimeout:wordVoiceStop});
         const commandButton = document.getElementById('aiSend');
         const commandStatus = document.getElementById('aiStatus');
         const commandOutput = document.getElementById('response');
@@ -1304,8 +1318,8 @@
         shareReply.addEventListener('click', async () => {
             try {
                 const payload = {title: 'The Word', text: shareText};
-                if (nativeShare) await nativeShare.open({text: payload.text});
-                else await navigator.share(payload);
+                if (nativeShare) await wordSafeCall('Share reply',()=>nativeShare.open({text: payload.text}),120000);
+                else await wordSafeCall('Share reply',()=>navigator.share(payload),120000);
             } catch (error) {
                 if (error.name !== 'AbortError') commandStatus.textContent = 'Sharing unavailable. Select the reply text to copy it.';
             } finally {
@@ -1375,7 +1389,7 @@
             commandStatus.textContent = task.kind === 'decide' ? 'Thinking…' : 'Working…';
             document.body.dataset.wordState = 'working';
             try {
-                const { output, summary } = await engine.handle(task);
+                const { output, summary } = await wordSafeCall('Reasoning',()=>engine.handle(task),180000);
                 commandOutput.textContent = output;
                 commandStatus.textContent = 'Ready';
                 speakReply(summary);
@@ -1550,9 +1564,9 @@
                 speechSequence++;
                 delete document.body.dataset.voiceState;
                 window.speechSynthesis?.cancel();
-                await voice?.stop();
-                voiceFace?.setState('idle');
-                readStatus.textContent='Stopped.';
+                try { await wordVoiceStop(); readStatus.textContent='Stopped.'; }
+                catch { readStatus.textContent='Voice stop timed out. You can continue using The Word.'; }
+                finally { voiceFace?.setState('idle'); }
             }
         });
         async function speakReply(text, manual=false) {
@@ -1565,8 +1579,8 @@
                     voiceFace?.setState('speaking');
                     try {
                         readStatus.textContent='Reading…';
-                        await voice.speak({text:excerpt,speed:Number(voicePrefs[0].value)||0.95,
-                            pitch:Number(voicePrefs[1].value)||1,language:voicePrefs[2].value||''});
+                        await wordSafeCall('Spoken reply',()=>voice.speak({text:excerpt,speed:Number(voicePrefs[0].value)||0.95,
+                            pitch:Number(voicePrefs[1].value)||1,language:voicePrefs[2].value||''}),Math.min(300000,Math.max(45000,excerpt.length*150)),{onTimeout:wordVoiceStop});
                         if(seq===speechSequence){ voiceFace?.setState('success'); readStatus.textContent='Finished.'; }
                     }
                     catch (error) { if(seq!==speechSequence)return; readStatus.textContent=error.message||'Voice unavailable.'; voiceFace?.setState(error?.code === 'CANCELLED' ? 'idle' : 'error', error?.message); throw error; }
@@ -1592,6 +1606,13 @@
         let flashlightOfferExpiresAt = 0;
 
         async function runCommand() {
+            try { return await dispatchCommand(); }
+            catch (error) {
+                window.WordSafety?.report(error);
+                commandStatus.textContent = 'That command could not be completed. You can continue using The Word.';
+            }
+        }
+        async function dispatchCommand() {
             const command = commandInput.value.trim();
             if (!command) return;
             let name = command.toLowerCase().replace(/[’‘]/g, "'").replace(/[.!?]+$/, '').replace(/\s+/g, ' ');
@@ -1610,7 +1631,7 @@
                 displayReply('Okay.');
                 return;
             } else if (/^(?:it(?:'s| is) too dark(?: in here| here| to see)?|i (?:can't|cannot) see where i(?:'m| am) going)$/.test(name)) {
-                if (typeof deviceTools?.setTorch !== 'function') {
+                if (window.WordSafety ? !window.WordSafety.supports('flashlight') : typeof deviceTools?.setTorch !== 'function') {
                     displayReply('Flashlight control is unavailable on this device.');
                     return;
                 }
@@ -1637,7 +1658,7 @@
                 let memoryStatus = 'unavailable';
                 let exitStatus = 'No Android process exit record available';
                 try {
-                    const memory = await deviceTools?.memoryStatus();
+                    const memory = await wordSafeCall('Device diagnostics',()=>deviceTools?.memoryStatus?.(),5000);
                     if (memory?.lastExitReason && Number.isFinite(memory.lastExitTime)) {
                         exitStatus = memory.lastExitReason + ' at ' + new Date(memory.lastExitTime).toLocaleString();
                     }
@@ -1662,10 +1683,10 @@
             const calendar = command.match(/^draft (?:a )?calendar event(?:\s*:\s*|\s+(?:for|called)\s+)(.+)$/i);
             if (calendar) {
                 try {
-                    if (!deviceTools) throw new Error('Calendar drafting requires the Android app.');
+                    if (window.WordSafety ? !window.WordSafety.supports('calendar draft') : typeof deviceTools?.draftCalendarEvent !== 'function') throw new Error('Calendar drafting requires the Android app.');
                     const title = calendar[1].trim();
                     if (!title || title.length > 120) throw new Error('Use an event title up to 120 characters.');
-                    await deviceTools.draftCalendarEvent({title});
+                    await wordSafeCall('Calendar draft',()=>deviceTools.draftCalendarEvent({title}));
                     displayReply('Calendar draft opened. Choose the date and time, then save it in your calendar.');
                 } catch (error) {
                     displayReply(error.message || 'Could not open a calendar draft.');
@@ -1677,13 +1698,13 @@
                 || torchCommand.match(/^(?:turn |switch )?(?:the |my )?(?:flashlight|flash light|torch) (on|off)$/)
                 || torchCommand.match(/^(open|close) (?:the |my )?(?:flashlight|flash light|torch)$/);
             if (torch) {
-                if (typeof deviceTools?.setTorch !== 'function') {
+                if (window.WordSafety ? !window.WordSafety.supports('flashlight') : typeof deviceTools?.setTorch !== 'function') {
                     displayReply('Flashlight control is unavailable on this device.');
                     return;
                 }
                 const enabled = torch[1] === 'on' || torch[1] === 'open';
                 try {
-                    await deviceTools.setTorch({enabled});
+                    await wordSafeCall('Flashlight',()=>deviceTools.setTorch({enabled}));
                     displayReply(enabled ? 'Flashlight on.' : 'Flashlight off.');
                 } catch (error) {
                     displayReply(error.message || 'The device could not control the flashlight.');
@@ -1692,8 +1713,8 @@
             }
             if (name === 'open camera' || name === 'open the camera') {
                 try {
-                    if (!deviceTools) throw new Error('These controls require the Android app.');
-                    await deviceTools.openCamera();
+                    if (window.WordSafety ? !window.WordSafety.supports(name) : typeof deviceTools?.openCamera !== 'function') throw new Error('Camera control is not wired in this build yet.');
+                    await wordSafeCall('Camera',()=>deviceTools.openCamera());
                 } catch (error) {
                     displayReply(error.message || 'The device could not complete the command.');
                 }
@@ -1782,6 +1803,11 @@
                     displayReply(lesson.reply);
                     return;
                 }
+            }
+            if (!proposal && !resume && window.WordSafety?.isUnwiredLaunch(name)) {
+                displayReply(window.WordSafety.FALLBACK + '. Try “What can you do?”');
+                window.WordSafety.notice();
+                return;
             }
             const request = selfImprovement
                 ? 'Propose one small improvement to The Word’s AI core. It uses one local model worker with Commander, Developer, Reviewer and Revision stages, opt-in inference, and a local task queue. Focus on catching incorrect proposals, reducing memory, or explaining failures. State the acceptance tests and keep approval controls intact.'
@@ -2092,7 +2118,7 @@
             wakeStop.disabled = true;
             try {
                 if (activeRecognizer) activeRecognizer.abort();
-                else await voice?.stop();
+                else await wordVoiceStop();
             } catch {
                 commandStatus.textContent = 'The microphone could not be stopped immediately.';
             }
@@ -2120,9 +2146,10 @@
             try {
                 let text;
                 if (voice) {
-                    await voice.stop();
+                    if(window.WordSafety && !window.WordSafety.supports('voice listen'))throw Error(window.WordSafety.FALLBACK);
+                    await wordVoiceStop();
                     if (wakeCancelled) throw new Error('Listening stopped.');
-                    ({ text } = await voice.listen());
+                    ({ text } = await wordListen());
                 } else {
                     if (!recognitionClass) throw new Error('Voice input is unavailable here. Type or use your keyboard microphone.');
                     const recognizer = new recognitionClass();
@@ -2134,7 +2161,7 @@
                     voiceFace?.attachMicrophone().catch(() => {
                         document.getElementById('voice-face').dataset.waveUnavailable = '';
                     });
-                    text = await new Promise((resolve, reject) => {
+                    text = await wordSafeCall('Local speech recognition',()=>new Promise((resolve, reject) => {
                         recognizer.onresult = event => {
                             const latest = event.results[event.results.length - 1];
                             const words = Array.from(event.results, result => result[0].transcript).join('');
@@ -2144,7 +2171,7 @@
                         recognizer.onerror = event => reject(new Error('Voice input: ' + event.error + '. Type or use your keyboard microphone.'));
                         recognizer.onend = () => reject(new Error('No speech detected. Try again or type.'));
                         recognizer.start();
-                    });
+                    }),45000,{onTimeout:()=>recognizer.abort()});
                 }
                 if (wakeCancelled) throw new Error('Listening stopped.');
                 if (wakeMode) {
@@ -2157,7 +2184,7 @@
                     text = wake[1].trim();
                     if (!text) {
                         commandStatus.textContent = 'I heard “Hey The Word.” Say your command.';
-                        ({ text } = await voice.listen());
+                        ({ text } = await wordListen());
                     }
                     if (wakeCancelled) throw new Error('Listening stopped.');
                 }
@@ -2549,7 +2576,7 @@
                 if (document.hidden) return;
                 document.removeEventListener('visibilitychange', reportReady);
                 window.requestAnimationFrame(() => window.requestAnimationFrame(() => {
-                    deviceTools.uiReady().then(({recovering}) => {
+                    wordSafeCall('Android startup readiness',()=>deviceTools.uiReady(),10000).then(({recovering}) => {
                         if (recovering && !currentInference && !localAIPaused()) {
                             aiStore('set', aiPausedKey, 'startup');
                             commandStatus.textContent = 'AI paused after interrupted launches. Turn AI off and on to retry.';

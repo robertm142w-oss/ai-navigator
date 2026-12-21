@@ -418,3 +418,23 @@ test('without the reasoning engine loaded, questions still reach the AI as befor
     await run('Should I walk or drive?');
     assert.deepEqual(requestsText, ['Should I walk or drive?']);
 });
+
+test('unwired command does not start the AI, and the next command works',async()=>{
+    const guardCode=readFileSync('src/word-safety.js','utf8');
+    const root={};vm.runInNewContext(guardCode,{window:root,setTimeout,clearTimeout});
+    const {elements,requests,run}=loadCommands({},new Map(),false,{WordSafety:root.WordSafety});
+    await run('Open hologram generator');
+    assert.match(elements.get('response').textContent,/Not wired in this build yet/);
+    assert.equal(requests.length,0);
+    await run('Hello');
+    assert.match(elements.get('response').textContent,/Hello/);
+});
+test('a rejected native camera call leaves the command router usable',async()=>{
+    const plugins={WordDevice:{openCamera:async()=>{throw Error('Camera unavailable');}}};
+    const root={Capacitor:{Plugins:plugins}};vm.runInNewContext(readFileSync('src/word-safety.js','utf8'),{window:root,setTimeout,clearTimeout});
+    const {elements,run}=loadCommands(plugins,new Map(),false,{WordSafety:root.WordSafety});
+    await run('Open camera');
+    assert.match(elements.get('response').textContent,/Camera unavailable/);
+    await run('Hello');
+    assert.match(elements.get('response').textContent,/Hello/);
+});

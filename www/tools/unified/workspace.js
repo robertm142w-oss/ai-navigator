@@ -1,3 +1,4 @@
+import {callBounded} from './media-safety.js';
 import {mountMovieWorkspace} from './movie-workspace.js';
 import {mountVoiceStudio} from '../voice-studio/src/voice-studio.js';
 
@@ -19,13 +20,13 @@ const style=document.createElement('style');
 style.textContent='#word-unified-workspace[hidden]{display:none!important}#word-unified-workspace{position:fixed;inset:0;z-index:10000;background:var(--surface,#101722);color:var(--text,#eef2fb);display:flex;flex-direction:column;padding-top:env(safe-area-inset-top);padding-bottom:env(safe-area-inset-bottom);overflow:hidden}#word-unified-workspace nav{display:flex;flex:0 0 auto;gap:6px;overflow-x:auto;padding:8px;background:#151e2b}#word-unified-workspace nav button{min-width:max-content;min-height:44px;padding:8px 12px;border-radius:10px}#word-unified-workspace nav button[aria-current]{background:#276189;color:white}.workspace-scroll{flex:1;min-height:0;overflow:auto}.workspace-scroll>div[hidden]{display:none!important}';
 document.head.append(style);document.body.append(shell);
 const main=document.querySelector('main.app'), views=shell.querySelector('.workspace-scroll');
-const panels={};let movie,voice,active='home';
+const panels={};let movie,voice,active='home',switching=false;
 function panel(name){
   if(!panels[name]){const host=document.createElement('div');host.hidden=true;views.append(host);panels[name]=host;host.attachShadow({mode:'open'});}
   return panels[name];
 }
 function getMovie(){
-  if(!movie)movie=mountMovieWorkspace(panel('movie').shadowRoot,{getAudioContext,onVoice:()=>open('voice')});
+  if(!movie){movie=mountMovieWorkspace(panel('movie').shadowRoot,{getAudioContext,onVoice:()=>open('voice')});if(!['movie','animation'].includes(active))movie.suspend();}
   return movie;
 }
 function getVoice(){
@@ -39,15 +40,21 @@ function getVoice(){
 function getCalculator(){
   const root=panel('calculator').shadowRoot;if(root.firstChild)return;
   root.innerHTML='<style>:host{display:block;padding:20px;color:#eef6ff;font:16px system-ui}form{display:grid;gap:12px}input,button{font:inherit;padding:14px;border:1px solid #51708e;border-radius:12px;background:#182c40;color:inherit}button{background:#006c83}output{display:block;padding:16px;overflow-wrap:anywhere}</style><h2>PRISM Calculator</h2><form><label for="expression">Expression</label><input id="expression" maxlength="256" value="1 km + 500 m" required autocomplete="off"><button>Calculate</button></form><output aria-live="polite">Enter an expression.</output>';
-  root.querySelector('form').onsubmit=async e=>{e.preventDefault();const out=root.querySelector('output');try{const p=window.Capacitor?.Plugins?.PrismMath;if(!p)throw Error('PRISM requires The Word Android APK.');const r=await p.calculate({expression:root.querySelector('input').value});out.textContent=r.success?r.value+' '+r.unit+' ('+r.dimension+')':r.code+': '+r.message;}catch(e){out.textContent=e.message;}};
+  root.querySelector('form').onsubmit=async e=>{e.preventDefault();const out=root.querySelector('output');try{const p=window.Capacitor?.Plugins?.PrismMath;if(!p)throw Error('PRISM requires The Word Android APK.');const r=await callBounded('PRISM calculation',()=>p.calculate({expression:root.querySelector('input').value}));out.textContent=r.success?r.value+' '+r.unit+' ('+r.dimension+')':r.code+': '+r.message;}catch(e){out.textContent=e.message;}};
 }
 async function open(name){
+  if(switching)return false;switching=true;
+  try{return await openChecked(name);}
+  catch(error){if(['movie','animation'].includes(active))try{movie?.resume();}catch{}window.WordSafety?.report(error);return false;}
+  finally{switching=false;}
+}
+async function openChecked(name){
   const next=routes[name]||name;
-  if(!['home','movie','animation','voice','calculator'].includes(next))return false;
+  if(!['home','movie','animation','voice','calculator'].includes(next)){window.WordSafety?.notice();return false;}
   if(active==='voice'&&next!=='voice'&&!voice.suspend())return true;
   if(['movie','animation'].includes(active)&&!['movie','animation'].includes(next)){if(!movie.canLeave()){return true;}movie.suspend();}
-  if(next==='voice')getVoice();else if(['movie','animation'].includes(next))getMovie();else if(next==='calculator')getCalculator();
-  if(active==='home'&&next!=='home'){try{await window.Capacitor?.Plugins?.WordVoice?.stop();}catch{} if(!history.state?.wordWorkspace)history.pushState({...history.state,wordWorkspace:true},'');}
+  if(next==='voice')getVoice();else if(['movie','animation'].includes(next))getMovie().resume();else if(next==='calculator')getCalculator();
+  if(active==='home'&&next!=='home'){try{await callBounded('Stop microphone',()=>window.Capacitor?.Plugins?.WordVoice?.stop?.(),5000);}catch{} if(!history.state?.wordWorkspace)history.pushState({...history.state,wordWorkspace:true},'');}
   active=next;
   document.body.dataset.wordWorkspace=next==='home'?'closed':'open';
   window.dispatchEvent(new CustomEvent('theword:workspace',{detail:{active:next}}));

@@ -1,3 +1,4 @@
+import {callBounded} from '../../unified/media-safety.js';
 import { VoiceEngine, VOICE_PRESETS, MAX_SECONDS } from './voice-engine.js';
 import { saveClip } from './clip-store.js';
 export function mountVoiceStudio(container, options={}){
@@ -88,13 +89,14 @@ export async function exportClip(blob,name,share){
   if(p?.Filesystem&&p?.Share){
     const safe=(name.replace(/[^\w .-]/g,'_').replace(/^\.+/, '')||'voice.wav').slice(0,100);
     const path=Date.now()+'-'+safe;
-    const saved=await p.Filesystem.writeFile({path,data:await blobToBase64(blob),directory:'CACHE'});
-    await p.Share.share({title:'ASRM Voice Studio clip',files:[saved.uri],dialogTitle:'Save or share WAV'});
+    const data=await callBounded('Prepare audio export',()=>blobToBase64(blob),12000);
+    const saved=await callBounded('Save audio',()=>p.Filesystem.writeFile({path,data,directory:'CACHE'}),20000);
+    await callBounded('Share audio',()=>p.Share.share({title:'ASRM Voice Studio clip',files:[saved.uri],dialogTitle:'Save or share WAV'}),120000);
     return;
   }
   if(share&&globalThis.File&&navigator.canShare&&navigator.share){
     const file=new File([blob],name,{type:'audio/wav'});
-    if(navigator.canShare({files:[file]})){await navigator.share({files:[file],title:name});return;}
+    if(navigator.canShare({files:[file]})){await callBounded('Share audio',()=>navigator.share({files:[file],title:name}),120000);return;}
   }
   const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),5000);
 }

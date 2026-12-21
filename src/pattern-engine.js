@@ -62,6 +62,15 @@
         const loadScript = options.loadScript;
         const pythonSource = options.pythonSourceUrl || 'python/pattern_team.py';
         const pyodideIndex = options.pyodideIndexUrl || PYODIDE_INDEX;
+        async function boundedFetch(url,init,read,ms=20000) {
+            const controller = typeof AbortController === 'function' ? new AbortController() : null;
+            const work = async () => {
+                const response = await fetchImpl(url,{...init,...(controller?{signal:controller.signal}:{})});
+                return read(response);
+            };
+            if (root.WordSafety) return root.WordSafety.call('Network request',work,ms,{onTimeout:()=>controller?.abort()});
+            return work();
+        }
         let pyodide = null;
         let pyodideLoading = null;
 
@@ -87,9 +96,8 @@
                         await loadScript(pyodideIndex + 'pyodide.js');
                     }
                     const py = await root.loadPyodide({indexURL: pyodideIndex});
-                    const response = await fetchImpl(pythonSource);
-                    if (!response.ok) throw new Error('The reasoning engine file is missing from the app.');
-                    py.FS.writeFile('/home/pyodide/pattern_team.py', await response.text());
+                    const source = await boundedFetch(pythonSource,{},async response=>{if (!response.ok) throw new Error('The reasoning engine file is missing from the app.');return response.text();});
+                    py.FS.writeFile('/home/pyodide/pattern_team.py', source);
                     py.runPython("import sys\nsys.path.insert(0, '/home/pyodide')\nimport pattern_team");
                     pyodide = py;
                     return py;
@@ -116,18 +124,16 @@
             if (!serverUrl) throw new ReasoningUnavailable('No server set');
             if (!fetchImpl) throw new Error('This app cannot reach a server.');
             const url = serverUrl.replace(/\/+$/, '') + '/run';
-            let response;
+            let response, data;
             try {
-                response = await fetchImpl(url, {
+                ({response,data}=await boundedFetch(url, {
                     method: 'POST',
                     headers: {'Content-Type': 'application/json', 'X-Word-Token': token || ''},
                     body: JSON.stringify({args, files})
-                });
+                },async response=>{let data={};try{data=await response.json();}catch{}return {response,data};}));
             } catch {
                 throw new Error('The reasoning server could not be reached at ' + serverUrl + '.');
             }
-            let data = {};
-            try { data = await response.json(); } catch { /* non-JSON error page */ }
             if (response.status === 401) throw new Error('The reasoning server rejected the token. Check it in Permissions & controls.');
             if (!response.ok) throw new Error(data.error || ('The reasoning server answered with an error (' + response.status + ').'));
             return data;

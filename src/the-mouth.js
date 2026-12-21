@@ -299,7 +299,7 @@
     c.style.cssText = 'display:block;width:100%;height:100%;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent;';
     this.container.appendChild(c);
     this.canvas = c;
-    var gl = c.getContext('webgl', { alpha: true, premultipliedAlpha: true, antialias: false, powerPreference: 'high-performance' }) ||
+    var gl = c.getContext('webgl', { alpha: true, premultipliedAlpha: true, antialias: false, powerPreference: 'default' }) ||
              c.getContext('experimental-webgl');
     if (!gl) { this._emit('unsupported'); console.warn('TheMouth: WebGL unavailable'); return; }
     this.gl = gl;
@@ -328,9 +328,12 @@
   };
 
   TheMouth.prototype._resize = function () {
+    if(this._releasedBackingStore || !this.gl)return;
     var dpr = Math.min(global.devicePixelRatio || 1, this.opts.maxPixelRatio);
     var w = Math.max(1, Math.round(this.canvas.clientWidth * dpr));
     var h = Math.max(1, Math.round(this.canvas.clientHeight * dpr));
+    var cap = Math.min(1, Math.sqrt(2500000 / (w * h)));
+    w = Math.max(1, Math.floor(w * cap)); h = Math.max(1, Math.floor(h * cap));
     if (this.canvas.width !== w || this.canvas.height !== h) {
       this.canvas.width = w; this.canvas.height = h;
       this.gl.viewport(0, 0, w, h);
@@ -487,10 +490,10 @@
     this._tween('flash', amount || 0.6, 120, 'outCubic', 0, function () { self._tween('flash', 0, 420, 'outCubic'); });
   };
 
-  TheMouth.prototype.pause = function () { this._running = false; cancelAnimationFrame(this._raf); };
+  TheMouth.prototype.pause = function () { this._running = false; this._releasedBackingStore=true; cancelAnimationFrame(this._raf); if(this.canvas){this.canvas.width=1;this.canvas.height=1;} };
   TheMouth.prototype.resume = function () {
     if (this._running || !this.gl) return;
-    this._running = true; this._last = performance.now(); this._raf = requestAnimationFrame(this._loop);
+    this._releasedBackingStore=false; this._resize(); this._running = true; this._last = performance.now(); this._raf = requestAnimationFrame(this._loop);
   };
   TheMouth.prototype.destroy = function () {
     this.pause();
