@@ -129,12 +129,18 @@
         .sge-list li button { min-height: 2rem; padding: .2rem .6rem; font-size: .78rem; }
         .sge-unavailable { color: var(--muted); font-style: italic; }
         body[data-mouth="on"] #mouth { display: block; }
+        body:not([data-mouth="on"]) .emblem-art { clip-path: circle(49% at 50% 50%); }
+        #mouth canvas { background: transparent; }
         body:not([data-mouth="on"]) #word-emblem { position: absolute; inset: 0; margin: auto !important; width: calc(var(--orb) * .7) !important; height: calc(var(--orb) * .7); }
         .hero .voice-face { position: absolute; left: 0; right: 0; margin: 0 auto; padding-inline: 1rem;
             bottom: calc(50% + var(--orb) / 2 + .25rem); }
         .app { position: fixed; left: 0; right: 0; bottom: 0; z-index: 1; overflow-y: auto; overscroll-behavior: contain;
             max-height: calc(50dvh - var(--orb) / 2 - .25rem); gap: .6rem; padding-top: .25rem; }
         .app:not(:has(> section:not([hidden]), > details[open])) { pointer-events: none; }
+        /* The fixed hero canvas is a stacking context inside .app. Keep visible
+           controls above it so it cannot intercept a swipe meant for the reply. */
+        .app > section, .app > details, .app > .word-tools { position: relative; z-index: 1; }
+        .app > .word-tools a { pointer-events: auto; }
         body:not([data-command="open"]) .command { display: none; }
         .command { position: static !important; }
         .command .label, #command-hint, #emblem-help, #nav-panel .hint, #queue-panel .hint { position: absolute; width: 1px; height: 1px;
@@ -412,6 +418,9 @@
             <h2 id="permissions-title">Permissions &amp; controls</h2>
             <p class="hint">Android asks for microphone, location, or camera access when you use a feature that needs it.</p>
             <h3 class="settings-group">AI processing</h3>
+            <label class="check-label"><input type="checkbox" id="offline-reasoning" checked> Offline Reasoning</label>
+            <label class="check-label"><input type="checkbox" id="online-functions" checked> Online Functions</label>
+            <p class="hint">Online Functions allows network features after you separately allow the download or service. It doesn’t grant Android permissions.</p>
             <label class="check-label"><input type="checkbox" id="teamMode"> Development team mode</label>
             <label class="check-label"><input type="checkbox" id="compact-model"> Try smaller model download (experimental)</label>
             <details id="reasoning-settings">
@@ -714,6 +723,20 @@
         }
         
         const memoryKey = 'ai-navigator-team-v1';
+        const offlineReasoning = document.getElementById('offline-reasoning');
+        const onlineFunctions = document.getElementById('online-functions');
+        const featurePreferencesKey = 'the-word-ai-feature-preferences-v1';
+        try {
+            const stored = JSON.parse(localStorage.getItem(featurePreferencesKey) || '{}');
+            offlineReasoning.checked = stored?.offline !== false;
+            onlineFunctions.checked = stored?.online !== false;
+        } catch { /* First launch defaults are on. Network consent is still separate. */ }
+        for (const field of [offlineReasoning, onlineFunctions]) field.addEventListener('change', () => {
+            try { localStorage.setItem(featurePreferencesKey, JSON.stringify({
+                offline: offlineReasoning.checked === true, online: onlineFunctions.checked === true
+            })); } catch { commandStatus.textContent = 'Could not save this preference on this device.'; }
+            if (!offlineReasoning.checked || !onlineFunctions.checked) resetInference(new Error(cancelledMessage));
+        });
         const proposalCheckpointKey = 'ai-navigator-proposals-v1';
         function readMemory() { try { const v = JSON.parse(localStorage.getItem(memoryKey) || '[]'); return Array.isArray(v) ? v.slice(-8) : []; } catch { return []; } }
         function saveMemory(entry) { try { localStorage.setItem(memoryKey, JSON.stringify([...readMemory(), entry].slice(-8))); return true; } catch { return false; } }
@@ -848,7 +871,8 @@
         function isolatedAsk(role, task, progress) {
             if (!document.getElementById('ownerEnable').checked) return Promise.reject(new Error(cancelledMessage));
             if (localAIPaused()) return Promise.reject(new Error(aiPausedMessage));
-            if (offlineWithoutModel()) return Promise.reject(new Error(offlineHelp));
+            if (!offlineReasoning.checked) return Promise.reject(new Error('Offline Reasoning is off in Permissions & controls.'));
+            if (offlineWithoutModel() || (!onlineFunctions.checked && (!aiWorker || aiWorkerDtype !== (compactModel.checked ? 'q8' : 'q4')))) return Promise.reject(new Error(offlineHelp));
             return new Promise((resolve, reject) => {
                 if (currentInference) {
                     reject(new Error('Local AI is already working.'));
@@ -1224,6 +1248,8 @@
                     return true;
                 }
             }
+            if (!offlineReasoning.checked) { aiStatus.textContent = 'Offline Reasoning is off in Permissions & controls.'; return; }
+            if (!onlineFunctions.checked && (!aiWorker || aiWorkerDtype !== (compactModel.checked ? 'q8' : 'q4'))) { aiStatus.textContent = 'Online Functions is off, so the model cannot download.'; return; }
             if (!document.getElementById('ownerEnable').checked) { aiStatus.textContent = 'Enable AI first to permit model downloads.'; return; }
             if (!localAIPaused() && offlineWithoutModel()) {
                 aiStatus.textContent = 'Offline • Model unavailable';
@@ -1321,7 +1347,10 @@
             if (!reasoningEngine && window.PatternEngine) {
                 reasoningEngine = window.PatternEngine.createPatternEngine({
                     storage: localStorage,
-                    settings: reasoningSettings,
+                    settings: () => ({
+                        ...reasoningSettings(), deviceEnabled: offlineReasoning.checked,
+                        networkEnabled: onlineFunctions.checked
+                    }),
                     loadScript: src => new Promise((resolve, reject) => {
                         const script = document.createElement('script');
                         script.src = src;
@@ -1615,6 +1644,7 @@
                 } catch { /* Older builds can still show the other diagnostics. */ }
                 displayReply(['The Word • Device diagnostics',
                     'Native voice: ' + (voice ? 'available' : 'unavailable'),
+                    'Mouth renderer: ' + (document.body.dataset.mouth === 'on' ? '3D WebGL' : 'fallback (' + (mouthFallback || 'unavailable') + ')'),
                     'Spoken replies: ' + (speechEnabled.checked ? 'on' : 'off'),
                     'AI model access: ' + (document.getElementById('ownerEnable').checked ? 'allowed' : 'off'),
                     'Camera and flashlight bridge: ' + (deviceTools ? 'available' : 'unavailable'),
@@ -2211,16 +2241,30 @@
 
         // ---- The Mouth: interactive 3D logo (src/the-mouth.js), now living on the whole screen ----
         const stageReady = !!(spatial && window.OrbStage);
+        const mouthContainer = document.getElementById('mouth');
+        let mouthFallback = '';
         try {
-            mouth = window.TheMouth?.create('#mouth', {preset: 'cobalt', background: 'transparent',
+            // Lay out the stage before asking WebGL for its initial drawing dimensions.
+            document.body.dataset.mouth = 'on';
+            if (!window.TheMouth?.create) throw new Error('Renderer module unavailable');
+            mouth = window.TheMouth.create(mouthContainer, {preset: 'cobalt', background: 'transparent',
                 input: stageReady ? 'external' : 'internal',
                 unit: stageReady ? (w, h) => Math.min(w * 0.8, h * 0.44, 384) : null});
-        } catch { mouth = undefined; }
-        if (mouth && !mouth.gl) { try { mouth.destroy?.(); } catch {} mouth = undefined; }
+        } catch (error) {
+            mouth = undefined;
+            delete document.body.dataset.mouth;
+            mouthFallback = String(error?.message || 'Initialization failed').split('\n')[0].slice(0, 140);
+            console.warn('Mouth 3D initialization failed:', error);
+        }
         for (const item of document.querySelectorAll?.('#orb-help [data-needs-3d]') || []) item.hidden = !mouth;
         if (mouth) {
             document.body.dataset.mouth = 'on';
-            const orbBox = document.getElementById('mouth');
+            const orbBox = mouthContainer;
+            const syncRendererVisibility = () => document.hidden ? mouth.pause() : mouth.resume();
+            document.addEventListener('visibilitychange', syncRendererVisibility);
+            window.addEventListener('pagehide', () => mouth.pause());
+            window.addEventListener('pageshow', syncRendererVisibility);
+            syncRendererVisibility();
             const anyDialogOpen = () => [...document.querySelectorAll('dialog')].some(d => d.open);
             if (stageReady) {
                 try {

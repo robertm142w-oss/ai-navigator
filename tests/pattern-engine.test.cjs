@@ -148,3 +148,16 @@ test('summaries lead with the decision', () => {
     assert.equal(summarize('QUESTION: x\n\nDECISION: NO — “late nights” fits what has gone badly.\n   Confidence: medium (x)'),
         'NO — “late nights” fits what has gone badly. Confidence: medium (x).');
 });
+
+test('turning Online Functions off blocks both Python download and reasoning server', async () => {
+    let contacted = 0;
+    const engine = createPatternEngine({
+        storage: memoryStorage(),
+        fetch: async () => { contacted++; throw new Error('network attempted'); },
+        loadScript: async () => { contacted++; throw new Error('download attempted'); },
+        settings: () => ({allowDownload: true, serverUrl: 'https://example.invalid', networkEnabled: false})
+    });
+    await assert.rejects(engine.handle({kind: 'decide', question: 'Should I walk?'}), /current Offline Reasoning and Online Functions settings/);
+    assert.equal(contacted, 0);
+    assert.match((await engine.handle({kind: 'fact', text: 'Desk is left of the door'})).output, /Noted/);
+});

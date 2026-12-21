@@ -269,8 +269,14 @@
     this._frameHooks = [];
 
     this._applyLook();
-    this._initGL();
-    if (!this.gl) return;
+    try { this._initGL(); } catch (error) {
+      this.destroy();
+      throw error;
+    }
+    if (!this.gl) {
+      this.destroy();
+      throw new Error('WebGL context unavailable');
+    }
     this._bind();
     this._t0 = performance.now();
     this._last = this._t0;
@@ -491,6 +497,7 @@
     this._unbind && this._unbind();
     this.face?.dispose();
     var ext = this.gl && this.gl.getExtension('WEBGL_lose_context'); if (ext) ext.loseContext();
+    this.gl = null;
     if (this.canvas && this.canvas.parentNode) this.canvas.parentNode.removeChild(this.canvas);
     this._listeners = {};
   };

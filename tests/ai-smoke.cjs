@@ -10,7 +10,7 @@ const scriptEnd = html.indexOf('\n        }', end) + '\n        }'.length;
 const nodes = new Map();
 const storage = new Map();
 const get = id => {
-    if (!nodes.has(id)) nodes.set(id, { value: '', checked: false, disabled: false });
+    if (!nodes.has(id)) nodes.set(id, { value: '', checked: false, disabled: false, addEventListener() {} });
     return nodes.get(id);
 };
 

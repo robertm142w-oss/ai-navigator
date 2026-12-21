@@ -76,7 +76,9 @@
         }
 
         async function loadDevicePython() {
+            if (settings().deviceEnabled === false) throw new ReasoningUnavailable('Offline Reasoning is off');
             if (pyodide) return pyodide;
+            if (settings().networkEnabled === false) throw new ReasoningUnavailable('Online Functions is off');
             if (!settings().allowDownload) throw new ReasoningUnavailable('Python download not allowed');
             if (!pyodideLoading) {
                 pyodideLoading = (async () => {
@@ -109,7 +111,8 @@
         }
 
         async function runOnServer(args, files) {
-            const {serverUrl, token} = settings();
+            const {serverUrl, token, networkEnabled} = settings();
+            if (networkEnabled === false) throw new ReasoningUnavailable('Online Functions is off');
             if (!serverUrl) throw new ReasoningUnavailable('No server set');
             if (!fetchImpl) throw new Error('This app cannot reach a server.');
             const url = serverUrl.replace(/\/+$/, '') + '/run';
@@ -152,6 +155,9 @@
                 }
             }
             if (problems.length) throw new Error(problems.join(' '));
+            if (s.networkEnabled === false || s.deviceEnabled === false) {
+                throw new Error('No reasoning engine is available under the current Offline Reasoning and Online Functions settings.');
+            }
             throw new Error('The reasoning engine needs Python. In Permissions & controls, allow the Python download ' +
                 '(about 10 MB, from cdn.jsdelivr.net) or add a reasoning server you run.');
         }

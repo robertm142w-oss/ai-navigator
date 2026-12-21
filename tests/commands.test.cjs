@@ -8,7 +8,9 @@ function loadCommands(plugins = {}, storage = new Map(), reducedMotion = false, 
     const start = html.indexOf('        const commandInput');
     const helperStart = html.indexOf('        function checkIntegerDifference');
     const helperEnd = html.indexOf('        function checkMarkedExamples', helperStart);
-    const source = html.slice(helperStart, helperEnd) + html.slice(start, html.indexOf('</script>', start));
+    const prefsStart = html.indexOf('        const offlineReasoning');
+    const prefsEnd = html.indexOf('        });', prefsStart) + '        });'.length;
+    const source = html.slice(prefsStart, prefsEnd) + html.slice(helperStart, helperEnd) + html.slice(start, html.indexOf('</script>', start));
     const elements = new Map();
     const requests = [];
     const requestsText = [];
