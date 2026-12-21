@@ -14,12 +14,13 @@ export function playbackRate(settings={}) {
 }
 export class VoiceEngine {
   constructor(options={}) {
-    this.sharedCtx=options.audioContext||null;this.ctx=null;this.sourceBuffer=null;
+    this.sharedCtx=options.audioContext||null;this.getSharedContext=options.getAudioContext;this.ctx=null;this.sourceBuffer=null;
     this.activeSource=null;this.mediaRecorder=null;this.mediaStream=null;this.recordedChunks=[];
     this.recordedBytes=0;this.generation=0;this.starting=false;this.disposed=false;this.timer=null;
   }
   getContext(){
     if(this.disposed)throw Error('Voice Studio closed.');
+    if(this.getSharedContext)this.sharedCtx=this.getSharedContext();
     if(this.sharedCtx&&this.sharedCtx.state!=='closed')return this.sharedCtx;
     if(!this.ctx||this.ctx.state==='closed'){
       const AC=globalThis.AudioContext||globalThis.webkitAudioContext;

@@ -1,0 +1,68 @@
+import {mountMovieWorkspace} from './movie-workspace.js';
+import {mountVoiceStudio} from '../voice-studio/src/voice-studio.js';
+
+const routes = {'tools/movie-maker.html':'movie','tools/voice-studio/index.html':'voice','tools/calculator.html':'calculator','animation':'animation'};
+let context;
+const getAudioContext=()=>{
+  if(!context||context.state==='closed'){
+    const Audio=window.AudioContext||window.webkitAudioContext;
+    if(!Audio)throw Error('Web Audio is unavailable.');
+    context=new Audio();
+  }
+  return context;
+};
+const shell=document.createElement('section');
+shell.id='word-unified-workspace';shell.hidden=true;
+shell.setAttribute('aria-label','The Word workspace');
+shell.innerHTML='<nav aria-label="Workspace"><button data-view="home">← The Word</button><button data-view="movie">Movie</button><button data-view="animation">Animation</button><button data-view="voice">Voice</button><button data-view="calculator">Calculator</button></nav><div class="workspace-scroll"></div>';
+const style=document.createElement('style');
+style.textContent='#word-unified-workspace[hidden]{display:none!important}#word-unified-workspace{position:fixed;inset:0;z-index:10000;background:var(--surface,#101722);color:var(--text,#eef2fb);display:flex;flex-direction:column;padding-top:env(safe-area-inset-top);padding-bottom:env(safe-area-inset-bottom);overflow:hidden}#word-unified-workspace nav{display:flex;flex:0 0 auto;gap:6px;overflow-x:auto;padding:8px;background:#151e2b}#word-unified-workspace nav button{min-width:max-content;min-height:44px;padding:8px 12px;border-radius:10px}#word-unified-workspace nav button[aria-current]{background:#276189;color:white}.workspace-scroll{flex:1;min-height:0;overflow:auto}.workspace-scroll>div[hidden]{display:none!important}';
+document.head.append(style);document.body.append(shell);
+const main=document.querySelector('main.app'), views=shell.querySelector('.workspace-scroll');
+const panels={};let movie,voice,active='home';
+function panel(name){
+  if(!panels[name]){const host=document.createElement('div');host.hidden=true;views.append(host);panels[name]=host;host.attachShadow({mode:'open'});}
+  return panels[name];
+}
+function getMovie(){
+  if(!movie)movie=mountMovieWorkspace(panel('movie').shadowRoot,{getAudioContext,onVoice:()=>open('voice')});
+  return movie;
+}
+function getVoice(){
+  if(!voice){
+    const root=panel('voice').shadowRoot, style=document.createElement('link');style.rel='stylesheet';style.href='tools/voice-studio/src/voice-studio.css';
+    const holder=document.createElement('div');root.append(style,holder);
+    voice=mountVoiceStudio(holder,{getAudioContext,onMovie:()=>open('movie'),onClip:({blob,name})=>getMovie().loadSoundtrack(blob,name)});
+  }
+  return voice;
+}
+function getCalculator(){
+  const root=panel('calculator').shadowRoot;if(root.firstChild)return;
+  root.innerHTML='<style>:host{display:block;padding:20px;color:#eef6ff;font:16px system-ui}form{display:grid;gap:12px}input,button{font:inherit;padding:14px;border:1px solid #51708e;border-radius:12px;background:#182c40;color:inherit}button{background:#006c83}output{display:block;padding:16px;overflow-wrap:anywhere}</style><h2>PRISM Calculator</h2><form><label for="expression">Expression</label><input id="expression" maxlength="256" value="1 km + 500 m" required autocomplete="off"><button>Calculate</button></form><output aria-live="polite">Enter an expression.</output>';
+  root.querySelector('form').onsubmit=async e=>{e.preventDefault();const out=root.querySelector('output');try{const p=window.Capacitor?.Plugins?.PrismMath;if(!p)throw Error('PRISM requires The Word Android APK.');const r=await p.calculate({expression:root.querySelector('input').value});out.textContent=r.success?r.value+' '+r.unit+' ('+r.dimension+')':r.code+': '+r.message;}catch(e){out.textContent=e.message;}};
+}
+async function open(name){
+  const next=routes[name]||name;
+  if(!['home','movie','animation','voice','calculator'].includes(next))return false;
+  if(active==='voice'&&next!=='voice'&&!voice.suspend())return true;
+  if(['movie','animation'].includes(active)&&!['movie','animation'].includes(next)){if(!movie.canLeave()){return true;}movie.suspend();}
+  if(next==='voice')getVoice();else if(['movie','animation'].includes(next))getMovie();else if(next==='calculator')getCalculator();
+  if(active==='home'&&next!=='home'){try{await window.Capacitor?.Plugins?.WordVoice?.stop();}catch{} if(!history.state?.wordWorkspace)history.pushState({...history.state,wordWorkspace:true},'');}
+  active=next;
+  document.body.dataset.wordWorkspace=next==='home'?'closed':'open';
+  window.dispatchEvent(new CustomEvent('theword:workspace',{detail:{active:next}}));
+  if(next==='home'&&history.state?.wordWorkspace)history.back();
+  shell.hidden=next==='home';if(main)main.inert=next!=='home';
+  Object.entries(panels).forEach(([key,el])=>el.hidden=key!==(next==='animation'?'movie':next));
+  shell.querySelectorAll('button[data-view]').forEach(b=>{if(b.dataset.view===next)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');});
+  if(next==='animation')movie.setAnimationMode();
+  if(next!=='home')views.scrollTop=0;
+  return true;
+}
+shell.addEventListener('click',e=>{const button=e.target.closest?.('button[data-view]');if(button)void open(button.dataset.view);});
+document.querySelector('.word-tools')?.addEventListener('click',e=>{const link=e.target.closest('a');const path=link?.getAttribute('href');if(routes[path]){e.preventDefault();void open(path);}});
+window.WordWorkspace={open,has:route=>Object.hasOwn(routes,route),getAudioContext};
+window.ASRMVoiceStudio={getAudioContext};
+window.addEventListener('theword:command',e=>{const a=e.detail?.action;if(a==='OPEN_ANIMATION_MAKER')void open('animation');if(a==='CLOSE_ANIMATION_MAKER')void open('home');});
+window.addEventListener('popstate',()=>{if(active!=='home'){void open('home').then(()=>{if(active!=='home'&&!history.state?.wordWorkspace)history.pushState({...history.state,wordWorkspace:true},'');});}});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&active!=='home'){e.stopImmediatePropagation();void open('home');}},true);

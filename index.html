@@ -377,6 +377,7 @@
         <nav aria-label="The Word tools" class="word-tools" style="display:flex;gap:8px;overflow:auto;padding:10px 0;align-items:center;">
   <a href="index.html" aria-current="page">The Word</a>
   <a href="tools/movie-maker.html">Movie Maker</a>
+  <a href="animation">Animation Maker</a>
   <a href="tools/voice-studio/index.html">Voice Studio</a>
   <a href="render/index.html">Mouth renderer</a>
   <a href="tools/calculator.html">Calculator</a>
@@ -1180,7 +1181,7 @@
         function openWordTool(prompt) {
                 const toolCommand = prompt.toLowerCase().replace(/[.!?]+$/, '').trim();
                 const toolRoutes = {
-                    'movie maker': 'tools/movie-maker.html', 'video editor': 'tools/movie-maker.html',
+                    'animation maker': 'animation', 'movie maker': 'tools/movie-maker.html', 'video editor': 'tools/movie-maker.html',
                     'mouth renderer': 'render/index.html', 'mouth animation': 'render/index.html',
                     'voice renderer': 'render/index.html', 'voice studio': 'tools/voice-studio/index.html', 'voice changer': 'tools/voice-studio/index.html', 'audio editor': 'tools/voice-studio/index.html', 'calculator': 'tools/calculator.html',
                     'prism': 'tools/prism.html', 'prism visualizer': 'tools/prism.html',
@@ -1191,6 +1192,7 @@
                 if (tool) return (async () => {
                     try { if (typeof stopTracking === 'function') stopTracking(); } catch {}
                     try { await window.Capacitor?.Plugins?.WordVoice?.stop(); } catch {}
+                    if(window.WordWorkspace?.has(tool)) return window.WordWorkspace.open(tool);
                     window.location.assign(tool);
                     return true;
                 })();
@@ -2260,7 +2262,8 @@
         if (mouth) {
             document.body.dataset.mouth = 'on';
             const orbBox = mouthContainer;
-            const syncRendererVisibility = () => document.hidden ? mouth.pause() : mouth.resume();
+            const syncRendererVisibility = () => (document.hidden || document.body.dataset.wordWorkspace === 'open') ? mouth.pause() : mouth.resume();
+            window.addEventListener('theword:workspace', syncRendererVisibility);
             document.addEventListener('visibilitychange', syncRendererVisibility);
             window.addEventListener('pagehide', () => mouth.pause());
             window.addEventListener('pageshow', syncRendererVisibility);
@@ -2273,7 +2276,7 @@
                         reducedMotion: () => !!reducedMotion?.matches,
                         // Wandering off-screen only when nothing is going on.
                         canRoam: () => !anyDialogOpen() && !listening && stopAI.hidden && document.body.dataset.command !== 'open'
-                            && orbHelpCard.hidden && !(document.body.dataset.voiceState) && !queuePanel.open,
+                            && orbHelpCard.hidden && !(document.body.dataset.voiceState) && !queuePanel.open && document.body.dataset.wordWorkspace !== 'open',
                     });
                 } catch (error) { console.error(error); spatialStage = undefined; }
             }
@@ -2561,5 +2564,6 @@
             if (action === 'OPEN_VOICE_STUDIO' || action === 'voice-studio') void openWordTool('open voice studio');
         });
     </script>
+    <script type="module" src="tools/unified/workspace.js"></script>
 </body>
 </html>

@@ -1,7 +1,7 @@
 import { VoiceEngine, VOICE_PRESETS, MAX_SECONDS } from './voice-engine.js';
 import { saveClip } from './clip-store.js';
 export function mountVoiceStudio(container, options={}){
-  const engine=new VoiceEngine({audioContext:options.audioContext});
+  const engine=new VoiceEngine({audioContext:options.audioContext,getAudioContext:options.getAudioContext});
   const state={preset:'natural',pitchSemitones:0,speed:1,robot:false,warmth:0,recording:false,hasAudio:false,busy:false,fileName:'asrm-voice.wav'};
   let alive=true;
   container.innerHTML=`<section class="vs-card" aria-label="ASRM Voice Studio">
@@ -72,14 +72,15 @@ export function mountVoiceStudio(container, options={}){
   });});
   $('vs-movie').addEventListener('click',()=>{void operation(async()=>{
     setStatus('Rendering audio for Movie Maker…');const blob=await engine.exportWav(settings());await saveClip(blob,state.fileName);
-    setStatus('Audio saved locally. In Movie Maker, choose Use Voice Studio audio.');
+    if(options.onClip)await options.onClip({blob,name:state.fileName});
+    setStatus(options.onClip?'Audio attached to your current movie timeline.':'Audio saved locally. In Movie Maker, choose Use Voice Studio audio.');
   });});
-  const leave=e=>{if(state.recording||state.busy){e.preventDefault();setStatus('Finish recording or export before leaving.');}else if(state.hasAudio&&!confirm('Leave Voice Studio? Export or send any unsaved audio first.'))e.preventDefault();};
+  const leave=e=>{if(options.onMovie){e.preventDefault();if(!state.recording&&!state.busy){engine.stopPreview();options.onMovie();}else setStatus('Finish recording or export before leaving.');return;}if(state.recording||state.busy){e.preventDefault();setStatus('Finish recording or export before leaving.');}else if(state.hasAudio&&!confirm('Leave Voice Studio? Export or send any unsaved audio first.'))e.preventDefault();};
   $('vs-movie-link').addEventListener('click',leave);
   const onHidden=()=>{if(document.hidden){engine.stopPreview();if(state.recording&&!state.busy)void finishRecording();else if(engine.starting){engine.cancelRecording();setStatus('Microphone request cancelled.');}}};
   const destroy=()=>{if(!alive)return;alive=false;document.removeEventListener('visibilitychange',onHidden);globalThis.removeEventListener('pagehide',destroy);engine.dispose();};
   document.addEventListener('visibilitychange',onHidden);globalThis.addEventListener('pagehide',destroy);
-  applyPreset('natural');update();return {destroy,applyPreset,canLeave:()=>!state.busy&&!state.recording&&(!state.hasAudio||confirm('Leave Voice Studio? Export or send any unsaved audio first.'))};
+  applyPreset('natural');update();return {destroy,applyPreset,suspend:()=>{if(state.recording||state.busy)return false;engine.stopPreview();return true;},canLeave:()=>!state.busy&&!state.recording&&(!state.hasAudio||confirm('Leave Voice Studio? Export or send any unsaved audio first.'))};
 }
 function blobToBase64(blob){return new Promise((resolve,reject)=>{const reader=new FileReader();reader.onerror=()=>reject(reader.error);reader.onload=()=>resolve(String(reader.result).split(',')[1]);reader.readAsDataURL(blob);});}
 export async function exportClip(blob,name,share){

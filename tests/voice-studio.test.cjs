@@ -30,7 +30,7 @@ test('mono downmix, source stop and robot graph cleanup',async()=>{
  await assert.rejects(e.exportWav(VOICE_PRESETS.natural),/No audio/);
 });
 test('voice studio and movie maker have matching device-local audio handoff',()=>{
- const voice=read('www/tools/voice-studio/src/voice-studio.js'),movie=read('www/tools/movie-maker.html'),index=read('www/index.html');
+ const voice=read('www/tools/voice-studio/src/voice-studio.js'),movie=read('www/tools/unified/movie-workspace.js'),index=read('www/index.html');
  for(const marker of ['saveClip(blob,state.fileName)','Filesystem.writeFile','Share.share','engine.resetBuffer()','registerTheWordCommandListener'])assert.ok(voice.includes(marker));
  for(const marker of ['Use Voice Studio audio','listClips','readClip','loadSoundtrack(clip.blob'])assert.ok(movie.includes(marker));
  assert.ok(index.includes("action === 'OPEN_VOICE_STUDIO'"));
