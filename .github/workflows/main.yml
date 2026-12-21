@@ -95,7 +95,57 @@ jobs:
           set -eu
           signer="$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)/apksigner"
           apk=android/app/build/outputs/apk/debug/app-debug.apk
-          "$signer" sign --ks "$RUNNER_TEMP/navigator.p12" --ks-type PKCS12 --ks-key-alias "$KEY_ALIAS" --ks-pass env:STORE_PASSWORD --key-pass env:KEY_PASSWORD --out "$RUNNER_TEMP/signed.apk" "$apk"
+          # Diagnose alias mismatch without changing the keystore or approving a different certificate.
+          umask 077
+          cat > "$RUNNER_TEMP/SelectSigningAlias.java" <<'JAVA'
+          import java.io.InputStream;
+          import java.nio.file.Files;
+          import java.nio.file.Path;
+          import java.security.KeyStore;
+          import java.security.MessageDigest;
+          import java.security.PrivateKey;
+          import java.util.ArrayList;
+          import java.util.HexFormat;
+          import java.util.Locale;
+          
+          class SelectSigningAlias {
+            public static void main(String[] args) {
+              try {
+                var ks = KeyStore.getInstance("PKCS12");
+                char[] storePass = System.getenv("STORE_PASSWORD").toCharArray();
+                char[] keyPass = System.getenv("KEY_PASSWORD").toCharArray();
+                String approved = System.getenv("EXPECTED_CERT").replace(":", "").toLowerCase(Locale.ROOT);
+                if (!approved.matches("[0-9a-f]{64}")) throw new IllegalArgumentException();
+                try (InputStream in = Files.newInputStream(Path.of(args[0]))) { ks.load(in, storePass); }
+                var matching = new ArrayList<String>();
+                var aliases = ks.aliases();
+                while (aliases.hasMoreElements()) {
+                  String alias = aliases.nextElement();
+                  if (!ks.entryInstanceOf(alias, KeyStore.PrivateKeyEntry.class)) continue;
+                  var cert = ks.getCertificate(alias);
+                  if (cert == null) continue;
+                  String fingerprint = HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(cert.getEncoded()));
+                  if (approved.equals(fingerprint)) matching.add(alias);
+                }
+                String configured = System.getenv("KEY_ALIAS");
+                String chosen = matching.stream().filter(a -> a.equalsIgnoreCase(configured)).findFirst().orElse(null);
+                if (chosen == null && matching.size() == 1) chosen = matching.get(0);
+                if (chosen == null) {
+                  System.err.println("No unambiguous private key entry matches the approved certificate; no APK will be signed.");
+                  System.exit(2);
+                }
+                if (!(ks.getKey(chosen, keyPass) instanceof PrivateKey)) throw new IllegalArgumentException();
+                System.out.print(chosen);
+              } catch (Exception e) {
+                System.err.println("The existing approved signing key could not be accessed; check the keystore and configured passwords privately.");
+                System.exit(3);
+              }
+            }
+          }
+          JAVA
+          selected_alias="$(java "$RUNNER_TEMP/SelectSigningAlias.java" "$RUNNER_TEMP/navigator.p12")"
+          echo "::add-mask::$selected_alias"
+          "$signer" sign --ks "$RUNNER_TEMP/navigator.p12" --ks-type PKCS12 --ks-key-alias "$selected_alias" --ks-pass env:STORE_PASSWORD --key-pass env:KEY_PASSWORD --out "$RUNNER_TEMP/signed.apk" "$apk"
           actual=$("$signer" verify --print-certs "$RUNNER_TEMP/signed.apk" | awk -F': ' '/certificate SHA-256 digest:/{print $2; exit}')
           test "$(printf '%s' "$actual" | tr 'A-F' 'a-f')" = "$(printf '%s' "$EXPECTED_CERT" | tr -d ':' | tr 'A-F' 'a-f')"
           mv "$RUNNER_TEMP/signed.apk" "$apk"
