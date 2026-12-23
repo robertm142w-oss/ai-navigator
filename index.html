@@ -624,6 +624,7 @@
         <p>Try “Hello,” “Open camera,” “Should I walk or drive?” or “Show diagnostics.” Say “Resume proposal” to continue the latest saved proposal.</p>
     </aside>
     <script src="src/word-safety.js"></script>
+    <script src="src/prism-assist.js"></script>
     <script src="src/voice-face.js"></script>
     <link rel="stylesheet" href="components/mouth/the-mouth.css">
     <link rel="stylesheet" href="render/opening.css">
@@ -1291,6 +1292,12 @@
                 const opening = openWordTool(prompt);
                 if (opening) { await opening; return; }
                 if (window.WordSafety?.isUnwiredLaunch(prompt)) { output.textContent = window.WordSafety.FALLBACK; window.WordSafety.notice(); return; }
+                const assistance = await requestPrismAssistance(prompt);
+                if (assistance?.handled) {
+                    output.textContent = assistance.reply;
+                    aiStatus.textContent = 'PRISM · ' + assistance.mode;
+                    return true;
+                }
                 const prismCalculation = /^prism calculate\s+(.+)$/i.exec(prompt);
                 if (prismCalculation) {
                     const calculator = window.Capacitor?.Plugins?.PrismMath;
@@ -1375,6 +1382,16 @@
         }
         const commandInput = document.getElementById('aiPrompt');
         const wordSafeCall = (label, fn, ms=15000, options={}) => window.WordSafety ? window.WordSafety.call(label,fn,ms,options) : Promise.resolve().then(fn);
+        async function requestPrismAssistance(input) {
+            if (typeof window.PrismAssist?.assist !== 'function') return null;
+            try {
+                return await wordSafeCall('PRISM assistance',
+                    () => window.PrismAssist.assist({caller: 'the-word', input}), 15000);
+            } catch (error) {
+                window.WordSafety?.report(error);
+                return null;
+            }
+        }
         const wordVoiceStop = () => wordSafeCall('Stop voice',()=>voice?.stop?.(),5000);
         const wordListen = () => wordSafeCall('Listen',()=>voice.listen(),45000,{onTimeout:wordVoiceStop});
         const commandButton = document.getElementById('aiSend');
@@ -1939,6 +1956,12 @@
             let name = command.toLowerCase().replace(/[’‘]/g, "'").replace(/[.!?]+$/, '').replace(/\s+/g, ' ');
             const opening = typeof openWordTool === 'function' && openWordTool(command);
             if (opening) { await opening; return; }
+            const assistance = await requestPrismAssistance(command);
+            if (assistance?.handled) {
+                displayReply(assistance.reply);
+                commandStatus.textContent = 'PRISM · ' + assistance.mode;
+                return;
+            }
             if (/^i(?:'m| am) flyin(?:g|')?$/.test(name)) {
                 displayReply('Are you traveling by plane, or do you mean something else?');
                 return;
