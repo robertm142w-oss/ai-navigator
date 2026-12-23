@@ -144,8 +144,17 @@
             const files = {};
             for (const name of FILES) if (typeof state.files[name] === 'string') files[name] = state.files[name];
             const s = settings();
-            const order = s.prefer === 'server' ? [['server', runOnServer], ['device', runOnDevice]]
-                : [['device', runOnDevice], ['server', runOnServer]];
+            const serverConfigured = typeof s.serverUrl === 'string' && s.serverUrl.trim().length > 0;
+            // On constrained Android devices, never initialize Pyodide as an automatic fallback
+            // after a configured server fails: loading its runtime can exhaust WebView memory
+            // and terminate the entire app. Server-first is also the least-surprise behavior
+            // when the owner has explicitly entered a server URL. Device-first remains available
+            // when explicitly selected, or when no server is configured.
+            const order = serverConfigured && s.prefer !== 'device'
+                ? [['server', runOnServer]]
+                : s.prefer === 'server'
+                    ? [['server', runOnServer], ['device', runOnDevice]]
+                    : [['device', runOnDevice], ['server', runOnServer]];
             const problems = [];
             for (const [via, runner] of order) {
                 try {
