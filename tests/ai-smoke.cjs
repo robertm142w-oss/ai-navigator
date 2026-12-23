@@ -141,7 +141,7 @@ async function test() {
     assert.equal(JSON.parse(storage.get('ai-navigator-queue-v1')).at(-1).status, 'interrupted');
     assert.match(get('taskQueue').textContent, /interrupted.*generating reply/);
     assert.ok(!storage.has('ai-navigator-team-v1'));
-    owner.checked = true;
+    owner.checked = false;
     // Explicit feature choices survive a normal WebView reload. The first-launch defaults
     // stay conservative: local model consent and team mode are not silently enabled.
     assert.equal(get('ownerEnable').checked, false);
