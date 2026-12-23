@@ -974,7 +974,13 @@
 
         function isolatedAsk(role, task, progress) {
             if (!document.getElementById('ownerEnable').checked) return Promise.reject(new Error(cancelledMessage));
-            if (localAIPaused()) return Promise.reject(new Error(aiPausedMessage));
+            if (localAIPaused()) {
+                // A new, explicit owner request is the retry approval. Do not force an
+                // unrelated settings toggle; if the model crashes again, the in-progress
+                // marker will pause it on the next launch.
+                aiStore('remove', aiPausedKey);
+                document.getElementById('aiStatus').textContent = 'Retrying local AI after the previous interruption…';
+            }
             if (!offlineReasoning.checked) return Promise.reject(new Error('Offline Reasoning is off in Permissions & controls.'));
             if (offlineWithoutModel() || (!onlineFunctions.checked && (!aiWorker || aiWorkerDtype !== (compactModel.checked ? 'q8' : 'q4')))) return Promise.reject(new Error(offlineHelp));
             return new Promise((resolve, reject) => {
@@ -2993,8 +2999,10 @@
                 window.requestAnimationFrame(() => window.requestAnimationFrame(() => {
                     wordSafeCall('Android startup readiness',()=>deviceTools.uiReady(),10000).then(({recovering}) => {
                         if (recovering && !currentInference && !localAIPaused()) {
-                            aiStore('set', aiPausedKey, 'startup');
-                            commandStatus.textContent = 'AI paused after interrupted launches. Turn AI off and on to retry.';
+                            // A native activity recovery alone is not proof that model
+                            // inference caused the interruption. The persistent inference
+                            // marker above is the specific signal that warrants an AI pause.
+                            commandStatus.textContent = 'The app recovered from an interruption. Local tools are ready; AI will retry only when requested.';
                         }
                     }).catch(() => {});
                 }));
