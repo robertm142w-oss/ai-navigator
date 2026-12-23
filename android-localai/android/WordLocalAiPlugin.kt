@@ -39,6 +39,21 @@ class WordLocalAiPlugin : Plugin() {
         }
     }
 
+    /** Read-only device memory profile for adaptive model selection and diagnostics. */
+    @PluginMethod
+    fun deviceMemoryProfile(call: PluginCall) {
+        val activityManager = context.getSystemService(android.content.Context.ACTIVITY_SERVICE) as android.app.ActivityManager
+        val memory = android.app.ActivityManager.MemoryInfo()
+        activityManager.getMemoryInfo(memory)
+        call.resolve(JSObject()
+            .put("lowRamDevice", activityManager.isLowRamDevice)
+            .put("memoryClassMb", activityManager.memoryClass)
+            .put("largeMemoryClassMb", activityManager.largeMemoryClass)
+            .put("totalMemMb", memory.totalMem / (1024L * 1024L))
+            .put("availableMemMb", memory.availMem / (1024L * 1024L))
+            .put("lowMemory", memory.lowMemory))
+    }
+
     @PluginMethod
     fun reset(call: PluginCall) {
         client?.reset()
