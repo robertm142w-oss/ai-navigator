@@ -85,6 +85,20 @@ The orchestration system is not complete until all applicable gates pass:
 - The audit record is sufficient to reconstruct what happened without exposing secrets.
 - The user receives exact status, evidence, limitations, and next blocking decision.
 
+## Live production dashboard inspection — 2026-12-23
+
+Read-only inspection of the already-open Cloudflare dashboard for `asrm-the-word` (production) established:
+
+- The production service exists at `https://asrm-the-word.asrm-global-tech.workers.dev/`.
+- The dashboard reports **2 bindings**: Workers AI binding `AI` and D1 database binding `DB`.
+- The D1 database visible in the account is named `asrm-word-memory`.
+- The latest visible production version is `fd9d353b`, status **Ready**, source **Dashboard**, commit message **Manually deployed**, created Dec 22, 2026 at 15:50:44 UTC.
+- The preceding visible version `844d9206` records **Added D1 database binding DB**.
+- The dashboard's Last 24 hours panel showed 28 invocations, 780 µs CPU time, and 0 errors (the errors panel also displayed “No data”). These are platform metrics only; they do not prove successful user-level reasoning, D1 persistence, or tool execution.
+- The dashboard exposes an **Edit code** route for this production service. Its source has not yet been read or exported. No code, bindings, secrets, settings, or deployments were changed during this inspection.
+
+This updates the previous source-location finding: the live Worker and its AI/D1 bindings are now confirmed in the account dashboard, but the actual Worker source and its authentication/consent logic remain uninspected. The next safe action is to open the existing **Edit code** view and capture/export the current source without pressing Deploy or changing settings. Also inspect the binding configuration and D1 schema read-only before proposing integration changes.
+
 ## Current known gaps / blockers
 
 - The deployed production Worker source and its auth/consent implementation have not yet been located in the connected GitHub repositories. The live pilot is reachable, but page reachability alone does not verify its full backend behavior.
