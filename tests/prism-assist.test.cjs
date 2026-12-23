@@ -31,6 +31,38 @@ test('color suggestions accept a purpose and are deterministic',async()=>{
   assert.match(first.reply,/for my website\./);
 });
 
+test('natural color variants stay on lightweight PRISM instead of falling through to the model',async()=>{
+  const prism=load();
+  for(const input of ['pick a warm color','pick a random color','pick a different color','choose a color for a sunset','give me a cool color']){
+    const result=await prism.assist({caller:'the-word',input});
+    assert.equal(result.handled,true,input);
+    assert.equal(result.capability,'color.pick',input);
+    assert.match(result.reply,/#[0-9A-F]{6}/,input);
+  }
+});
+
+test('style filters return colors from the requested family and repeated prompts stay stable',()=>{
+  const prism=load();
+  for(const style of ['warm','cool','bright','dark','neutral']){
+    const intent=prism.parseColorRequest('pick a '+style+' color');
+    const first=prism.pickColor('pick a '+style+' color','',intent.style);
+    const second=prism.pickColor('pick a '+style+' color','',intent.style);
+    assert.equal(first.hex,second.hex);
+    assert.ok(first.hex);
+    assert.equal(first.style,style);
+  }
+});
+
+test('movie creation language routes locally to the existing Movie Maker workspace',async()=>{
+  const prism=load();
+  for(const input of ['make a movie','make me a movie','create a video','help me make a movie','I want to make a movie']){
+    const result=await prism.assist({caller:'the-word',input});
+    assert.equal(result.handled,true,input);
+    assert.equal(result.capability,'tool.open',input);
+    assert.equal(result.result.route,'tools/movie-maker.html');
+  }
+});
+
 test('unrecognized requests pass through without being misclassified',async()=>{
   const prism=load();
   const result=await prism.assist({caller:'the-word',input:'what is the weather'});
