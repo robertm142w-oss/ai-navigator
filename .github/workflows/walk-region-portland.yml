@@ -49,7 +49,7 @@ jobs:
           grep -E '^\{|Maximum resident|Elapsed' build-log.txt
       - name: Measure
         run: |
-          node scripts/walk-benchmark.cjs out/portland.walk.json 300 | tee out/portland-benchmark.json
+          node --expose-gc scripts/walk-benchmark.cjs out/portland.walk.json 300 | tee out/portland-benchmark.json
           cp osm-timestamp.txt out/
           printf 'Map data (c) OpenStreetMap contributors, ODbL 1.0. https://www.openstreetmap.org/copyright\n' > out/ATTRIBUTION.txt
       - uses: actions/upload-artifact@v4
