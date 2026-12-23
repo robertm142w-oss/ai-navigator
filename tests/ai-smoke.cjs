@@ -10,7 +10,13 @@ const scriptEnd = html.indexOf('\n        }', end) + '\n        }'.length;
 const nodes = new Map();
 const storage = new Map();
 const get = id => {
-    if (!nodes.has(id)) nodes.set(id, { value: '', checked: false, disabled: false, addEventListener() {} });
+    if (!nodes.has(id)) nodes.set(id, {
+        value: '', checked: false, disabled: false,
+        listeners: {},
+        addEventListener(type, callback) {
+            (this.listeners[type] ||= []).push(callback);
+        },
+    });
     return nodes.get(id);
 };
 
@@ -54,10 +60,14 @@ const makeContext = () => vm.createContext({
 let context;
 const evaluate = source => vm.runInContext(source, context);
 const owner = get('ownerEnable');
-const disable = () => {
-    owner.checked = false;
-    owner.onchange({ target: owner });
+const change = (id, checked) => {
+    const node = get(id);
+    node.checked = checked;
+    const callbacks = node.listeners.change || [];
+    callbacks.at(-1)?.({ target: node });
+    node.onchange?.({ target: node });
 };
+const disable = () => change('ownerEnable', false);
 
 async function reload() {
     context = makeContext();
@@ -132,6 +142,36 @@ async function test() {
     assert.match(get('taskQueue').textContent, /interrupted.*generating reply/);
     assert.ok(!storage.has('ai-navigator-team-v1'));
     owner.checked = true;
+    // Explicit feature choices survive a normal WebView reload. The first-launch defaults
+    // stay conservative: local model consent and team mode are not silently enabled.
+    assert.equal(get('ownerEnable').checked, false);
+    assert.equal(get('offline-reasoning').checked, true);
+    assert.equal(get('online-functions').checked, true);
+    assert.equal(get('teamMode').checked, false);
+    assert.equal(get('compact-model').checked, false);
+    change('ownerEnable', true);
+    change('teamMode', true);
+    change('compact-model', true);
+    change('offline-reasoning', false);
+    change('online-functions', false);
+    await reload();
+    assert.equal(get('ownerEnable').checked, true);
+    assert.equal(get('teamMode').checked, true);
+    assert.equal(get('compact-model').checked, true);
+    assert.equal(get('offline-reasoning').checked, false);
+    assert.equal(get('online-functions').checked, false);
+    change('ownerEnable', false);
+    change('teamMode', false);
+    change('compact-model', false);
+    change('offline-reasoning', true);
+    change('online-functions', true);
+    await reload();
+    assert.equal(get('ownerEnable').checked, false, 'owner AI consent can be revoked and remains off after reload');
+    assert.equal(get('teamMode').checked, false);
+    assert.equal(get('compact-model').checked, false);
+    assert.equal(get('offline-reasoning').checked, true);
+    assert.equal(get('online-functions').checked, true);
+
     const blank = evaluate('sendMessage({proposal: true})');
     await flush();
     workers.at(-1).onmessage({data: {reply: '   '}});
