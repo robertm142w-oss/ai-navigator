@@ -1373,7 +1373,9 @@
                     return true;
                 }
             }
-            await applyAdaptiveLocalAiProfile();
+            const hasNativeMemoryProfile = typeof window.Capacitor?.Plugins?.WordLocalAi?.deviceMemoryProfile === 'function';
+            if (hasNativeMemoryProfile) await applyAdaptiveLocalAiProfile();
+            else applyAdaptiveLocalAiProfile();
             if (!offlineReasoning.checked) { aiStatus.textContent = 'Offline Reasoning is off in Permissions & controls.'; return; }
             if (!onlineFunctions.checked && (!aiWorker || aiWorkerDtype !== (compactModel.checked ? 'q8' : 'q4'))) { aiStatus.textContent = 'Online Functions is off, so the model cannot download.'; return; }
             if (!document.getElementById('ownerEnable').checked) { aiStatus.textContent = 'Enable AI first to permit model downloads.'; return; }
