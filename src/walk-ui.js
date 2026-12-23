@@ -1,7 +1,7 @@
 (function (root, factory) {
     const api = factory();
-    if (typeof module === 'object' && module.exports) module.exports = api;
-    else root.WordWalkUi = api;
+    if (typeof module === 'object' && module && module.exports) module.exports = api;
+    if (root && typeof root === 'object') root.WordWalkUi = api;
     if (root.document) {
         const mount = () => {
             if (!root.WordWalk || !root.WordWalkLocation) return;
