@@ -3,8 +3,10 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const W = require('../src/walk-core.js');
-const UI = require('../src/walk-ui.js');
+const { WordWalk: W } = require('./fixtures/load-walk.cjs');
+const uiModule = { exports: {} };
+new Function('module', 'self', fs.readFileSync(path.join(__dirname, '../src/walk-ui.js'), 'utf8'))(uiModule, { WordWalk: W });
+const UI = uiModule.exports;
 
 const samplePath = path.join(__dirname, 'fixtures/portland-downtown-sample.walk.json');
 const sampleText = fs.readFileSync(samplePath, 'utf8');
