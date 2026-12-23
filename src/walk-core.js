@@ -154,7 +154,9 @@
             id: data.region?.id, name: data.region?.name, bbox: data.region?.bbox,
             attribution: data.attribution || '', declination: Number(data.region?.declination) || 0,
             names: data.names || [''], addresses: data.addresses || [], places: data.places || [],
-            raw: data, lat, lon, edges: data.edges, length, offsets, adjNode, adjEdge, grid, cell, key, nodeCount, edgeCount, pt,
+            // Retain only the arrays used by the router. The parsed nodes list is large and
+            // is not needed after conversion to typed arrays; do not keep the whole JSON tree alive.
+            lat, lon, edges: data.edges, length, offsets, adjNode, adjEdge, grid, cell, key, nodeCount, edgeCount, pt,
         };
     }
 
