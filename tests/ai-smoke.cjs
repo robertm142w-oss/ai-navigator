@@ -171,6 +171,7 @@ async function test() {
     assert.equal(get('compact-model').checked, false);
     assert.equal(get('offline-reasoning').checked, true);
     assert.equal(get('online-functions').checked, true);
+    change('ownerEnable', true);
 
     const blank = evaluate('sendMessage({proposal: true})');
     await flush();
