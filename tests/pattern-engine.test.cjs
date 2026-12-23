@@ -163,6 +163,7 @@ test('turning Online Functions off blocks both Python download and reasoning ser
 });
 
 
+// Regression guard for low-memory Android devices with an explicitly configured reasoning server.
 test('a configured reasoning server is used without starting the heavy on-device Python runtime', async () => {
     let pythonLoads = 0;
     const engine = createPatternEngine({
