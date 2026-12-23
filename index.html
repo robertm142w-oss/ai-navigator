@@ -254,7 +254,13 @@
             .voice-mouth .lips { transition: none; }
             .voice-face[data-state="processing"] .voice-mouth .lips { animation: none; }
         }
-    </style>
+    
+    .walking-results{display:grid;gap:.45rem;margin-top:.5rem}
+    .walking-results button{text-align:left;min-height:2.7rem}
+    .walking-directions{padding-left:1.4rem;display:grid;gap:.4rem}
+    .walking-directions:empty{display:none}
+    #walking-instruction{font-weight:700;color:#f6d387}
+</style>
 </head>
 <body>
     <main class="app">
@@ -313,6 +319,35 @@
                 <button type="button" id="start-btn">Start navigation</button>
                 <button type="button" id="unit-toggle">Unit: Meters</button>
             </div>
+            <details class="utility" id="offline-walking">
+                <summary>Offline walking map and turn-by-turn directions</summary>
+                <p class="hint">Import a small .walk.json map once; it stays on this device and can be used without internet. This build limits imports to 12 MB until the Galaxy A17 memory test is complete. Follow marked roads and paths and use your own judgment.</p>
+                <label class="label" for="walking-map-file">Import offline map (.walk.json, maximum 12 MB)</label>
+                <input type="file" id="walking-map-file" accept=".walk.json,application/json">
+                <label class="label" for="walking-map-select">Saved offline maps</label>
+                <select id="walking-map-select"><option value="">No offline maps saved</option></select>
+                <div class="actions">
+                    <button type="button" id="walking-remove-map">Remove selected map</button>
+                </div>
+                <p id="walking-map-status" class="hint" role="status">Choose a .walk.json map file to enable offline search.</p>
+                <label class="label" for="walking-search-input">Search offline addresses, places, or streets</label>
+                <input type="text" id="walking-search-input" placeholder="Place, street, or address" autocomplete="off">
+                <div class="actions">
+                    <button type="button" id="walking-search-button">Search this map</button>
+                </div>
+                <div id="walking-results" class="walking-results" aria-live="polite"></div>
+                <label class="label" for="walking-start-coordinates">Manual starting point for route preview (latitude, longitude)</label>
+                <input type="text" id="walking-start-coordinates" inputmode="decimal" placeholder="45.5205, -122.6802" autocomplete="off">
+                <div class="actions">
+                    <button type="button" id="walking-preview-button">Preview walking route</button>
+                    <button type="button" id="walking-live-button">Start live walking directions</button>
+                    <button type="button" id="walking-stop-button" hidden>Stop walking directions</button>
+                </div>
+                <p id="walking-instruction" role="status"></p>
+                <p id="walking-distance" class="hint"></p>
+                <ol id="walking-directions" class="walking-directions"></ol>
+                <p id="walking-status" role="status" aria-live="polite">Import or select an offline map first.</p>
+            </details>
         </section>
 
         <button type="button" id="permissions-btn" aria-haspopup="dialog">Permissions &amp; controls</button>
@@ -406,6 +441,7 @@
     <script src="src/the-mouth.js"></script>
     <script src="src/walk-core.js"></script>
     <script src="src/walk-location.js"></script>
+    <script src="src/walk-ui.js"></script>
     <script>
         let currentPos = null, compassHeading = null, useMetric = true, wakeLock = null;
         const arrowContainer = document.getElementById('arrow-container'), statusDiv = document.getElementById('status'), staleWarning = document.getElementById('stale-warning');
@@ -1038,6 +1074,10 @@
                 shareText = '';
                 shareReply.hidden = true;
             }
+        });
+        window.addEventListener('theword:walk-instruction', event => {
+            const message = typeof event?.detail?.text === 'string' ? event.detail.text : '';
+            if (message) speakReply(message);
         });
         const microphone = document.getElementById('mic-btn');
         const speechEnabled = document.getElementById('speech-enable');
