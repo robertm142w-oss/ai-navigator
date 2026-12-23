@@ -43,14 +43,20 @@ let seed = 12345;
 const rand = () => ((seed = (seed * 1664525 + 1013904223) >>> 0) / 2 ** 32);
 const times = [], codes = {};
 let ok = 0, totalMeters = 0;
+let maxSingleRouteHeapMB = 0, maxSingleRouteRssMB = 0;
 for (let i = 0; i < count; i++) {
     const a = Math.floor(rand() * region.nodeCount), b = Math.floor(rand() * region.nodeCount);
     const from = region.pt(a), to = { label: 'benchmark', ...region.pt(b) };
     if (W.distance(from, to) > 5000) { i--; continue; } // walking-scale trips only
+    // Start each sample from a clean baseline so garbage from earlier trials does not accumulate.
+    collect();
     t = process.hrtime.bigint();
     try { const r = W.route(region, from, to); ok++; totalMeters += r.distanceMeters; }
     catch (e) { codes[e.code || e.message] = (codes[e.code || e.message] || 0) + 1; }
     times.push(Number(process.hrtime.bigint() - t) / 1e6);
+    const oneRoute = memory();
+    maxSingleRouteHeapMB = Math.max(maxSingleRouteHeapMB, oneRoute.heapUsedMB);
+    maxSingleRouteRssMB = Math.max(maxSingleRouteRssMB, oneRoute.rssMB);
 }
 times.sort((x, y) => x - y);
 const pct = p => times[Math.min(times.length - 1, Math.floor(p * times.length))].toFixed(1);
@@ -65,6 +71,7 @@ const report = {
     heapMB: Math.round(afterRoutesGc.heapUsedMB),
     memory: {
         afterRead, afterParse, afterLoad, afterLoadGc,
+        maxSingleRouteHeapMB, maxSingleRouteRssMB,
         afterRoutes, afterRoutesGc,
         gcAvailable, routesGcAvailable,
     },
