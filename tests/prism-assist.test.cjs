@@ -65,8 +65,8 @@ test('missing PRISM math is reported locally and does not fall through to heavyw
 test('The Word loads and routes both typed and spoken commands through lightweight PRISM',()=>{
   const html=fs.readFileSync('index.html','utf8');
   assert.ok(html.includes('<script src="src/prism-assist.js"></script>'));
-  assert.ok(html.includes('requestPrismAssistance(prompt)'));
-  assert.ok(html.includes('requestPrismAssistance(command)'));
+  assert.ok(html.includes('getLocalPrismColor(prompt)'));
+  assert.ok(html.includes('getLocalPrismColor(command)'));
 });
 
 test('Android web preparation explicitly copies the PRISM assistance module',()=>{
