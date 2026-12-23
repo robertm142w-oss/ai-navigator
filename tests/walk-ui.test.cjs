@@ -133,3 +133,26 @@ test('removing the active map stops a live session and clears its selection', as
     assert.equal(h.controller.active, false);
     assert.equal((await h.controller.listRegions()).length, 0);
 });
+
+test('map import stops an existing walk before switching the active region', async () => {
+    const h = makeHarness();
+    const first = await h.controller.importRegion('Portland sample A', sample, 1463);
+    h.controller.startLive({label:'Pioneer Courthouse Square',latitude:45.518,longitude:-122.679});
+    assert.equal(h.controller.active, true);
+    const second = await h.controller.importRegion('Portland sample B', sample, 1463);
+    assert.notEqual(first.id, second.id);
+    assert.equal(h.controller.active, false);
+    assert.equal(h.calls.stopped, 1);
+    assert.equal(h.controller.activeMapId, second.id);
+});
+
+test('offline map validation rejects out-of-range nodes, invalid name indexes and malformed address rows', () => {
+    const badCoordinate = {...sample, nodes: sample.nodes.slice()};
+    badCoordinate.nodes[0] = 91;
+    assert.throws(() => validateMapShape(badCoordinate), /invalid coordinates/);
+    const badName = {...sample, edges: sample.edges.slice()};
+    badName.edges[2] = 999999;
+    assert.throws(() => validateMapShape(badName), /missing street node or street name/);
+    const badAddress = {...sample, addresses: [['Not an address', 999, 0]]};
+    assert.throws(() => validateMapShape(badAddress), /invalid addresses index/);
+});
