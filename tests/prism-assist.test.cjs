@@ -122,7 +122,7 @@ test('interrupted local AI recovers on the next explicit request without an AI s
   for(const path of ['index.html','www/index.html']){
     const html=fs.readFileSync(path,'utf8');
     assert.match(html,/Retrying local AI after the previous interruption/);
-    assert.match(html,/persistent inference[\\s\\S]*marker above is the specific signal/);
+    assert.match(html,/persistent inference[\s\S]*marker above is the specific signal/);
     assert.doesNotMatch(html,/aiStore\\('set', aiPausedKey, 'startup'\\)/);
     assert.doesNotMatch(html,/AI paused after interrupted launches\\. Turn AI off and on to retry/);
   }
