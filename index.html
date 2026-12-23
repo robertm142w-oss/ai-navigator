@@ -810,6 +810,10 @@
         for (const field of [teamModeControl, compactModelControl]) {
             field.addEventListener('change', reportPreferenceSave);
         }
+        const compactModelChoiceKey = 'the-word-compact-model-user-choice-v1';
+        compactModelControl.addEventListener('change', event => {
+            aiStore('set', compactModelChoiceKey, event.target.checked ? 'true' : 'false');
+        });
         const proposalCheckpointKey = 'ai-navigator-proposals-v1';
         function readMemory() { try { const v = JSON.parse(localStorage.getItem(memoryKey) || '[]'); return Array.isArray(v) ? v.slice(-8) : []; } catch { return []; } }
         function saveMemory(entry) { try { localStorage.setItem(memoryKey, JSON.stringify([...readMemory(), entry].slice(-8))); return true; } catch { return false; } }
@@ -837,6 +841,7 @@
         const compactModel = compactModelControl;
         let currentInference;
         let modelIdleTimer;
+        let modelIdleTimeoutMs = 30000;
         let proposalRun;
         const cancelledMessage = 'AI stopped by owner.';
         // Crash guard: a marker is stored while the model loads or runs. If the app is killed
@@ -854,6 +859,31 @@
             aiStore('remove', aiCrashMarkerKey);
         }
         function localAIPaused() { return Boolean(aiStore('get', aiPausedKey)); }
+        let adaptiveProfileLoaded = false;
+        async function applyAdaptiveLocalAiProfile() {
+            if (adaptiveProfileLoaded) return;
+            adaptiveProfileLoaded = true;
+            const nativeAi = window.Capacitor?.Plugins?.WordLocalAi;
+            if (typeof nativeAi?.deviceMemoryProfile !== 'function') return;
+            try {
+                const profile = await nativeAi.deviceMemoryProfile();
+                const totalMb = Number(profile?.totalMemMb);
+                const lowMemoryDevice = profile?.lowRamDevice === true ||
+                    (Number.isFinite(totalMb) && totalMb > 0 && totalMb <= 6144);
+                if (lowMemoryDevice) {
+                    modelIdleTimeoutMs = 8000;
+                    // Old builds persisted the checkbox even when it was never manually chosen.
+                    // Only a choice made after this adaptive setting was introduced overrides auto mode.
+                    if (aiStore('get', compactModelChoiceKey) === null) {
+                        compactModel.checked = true;
+                        reportPreferenceSave();
+                    }
+                    aiStatus.textContent = 'PRISM · adaptive local AI: lower-memory model selected for this device.';
+                }
+            } catch (error) {
+                console.warn('Adaptive local AI profile unavailable:', error);
+            }
+        }
         if (localAIPaused()) document.getElementById('aiStatus').textContent = aiPausedMessage;
 
         function resetInference(error) {
@@ -873,7 +903,7 @@
             aiStore('remove', aiCrashMarkerKey);
             if (error) inference.reject(error);
             else {
-                modelIdleTimer = setTimeout(() => resetInference(), 30000);
+                modelIdleTimer = setTimeout(() => resetInference(), modelIdleTimeoutMs);
                 inference.resolve(reply);
             }
         }
@@ -1343,6 +1373,7 @@
                     return true;
                 }
             }
+            await applyAdaptiveLocalAiProfile();
             if (!offlineReasoning.checked) { aiStatus.textContent = 'Offline Reasoning is off in Permissions & controls.'; return; }
             if (!onlineFunctions.checked && (!aiWorker || aiWorkerDtype !== (compactModel.checked ? 'q8' : 'q4'))) { aiStatus.textContent = 'Online Functions is off, so the model cannot download.'; return; }
             if (!document.getElementById('ownerEnable').checked) { aiStatus.textContent = 'Enable AI first to permit model downloads.'; return; }
