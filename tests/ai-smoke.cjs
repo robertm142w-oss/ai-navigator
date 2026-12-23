@@ -72,6 +72,9 @@ const disable = () => change('ownerEnable', false);
 async function reload() {
     context = makeContext();
     context.commanderModule = await import('../src/commander-workflow.js');
+    // The focused smoke harness extracts sendMessage without the page's shared PRISM helper.
+    // Stub the helper as unhandled so this suite continues testing the AI worker path only.
+    context.requestPrismAssistance = async () => null;
     evaluate(html.slice(start, scriptEnd));
     evaluate('loadCommanderWorkflow = async () => commanderModule');
 }
