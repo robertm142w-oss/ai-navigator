@@ -878,7 +878,7 @@
                         compactModel.checked = true;
                         reportPreferenceSave();
                     }
-                    aiStatus.textContent = 'PRISM · adaptive local AI: lower-memory model selected for this device.';
+                    document.getElementById('aiStatus').textContent = 'PRISM · adaptive local AI: lower-memory model selected for this device.';
                 }
             } catch (error) {
                 console.warn('Adaptive local AI profile unavailable:', error);
