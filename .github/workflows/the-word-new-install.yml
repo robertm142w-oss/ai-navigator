@@ -4,7 +4,7 @@ name: The Word new install APK
 # Every later run is signed with the same key, so later APKs install over it as normal updates.
 on:
   push:
-    branches: [codex/word-module-integration, codex/word-reasoning-bridge, codex/word-reasoning-memory-guard, codex/word-permission-preferences]
+    branches: [codex/word-module-integration, codex/word-reasoning-bridge, codex/word-reasoning-memory-guard, codex/word-permission-preferences, codex/word-offline-walking-ui]
   workflow_dispatch:
 
 permissions:
