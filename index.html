@@ -742,9 +742,12 @@
         // and same-package signed updates. Android still owns microphone/camera/location grants.
         offlineReasoning.checked = storedFeaturePreferences.offline !== false;
         onlineFunctions.checked = storedFeaturePreferences.online !== false;
-        teamModeControl.checked = storedFeaturePreferences.teamMode === true;
-        compactModelControl.checked = storedFeaturePreferences.compactModel === true;
-        ownerEnable.checked = storedFeaturePreferences.localAiConsent === true;
+        teamModeControl.checked = typeof storedFeaturePreferences.teamMode === 'boolean'
+            ? storedFeaturePreferences.teamMode : teamModeControl.checked === true;
+        compactModelControl.checked = typeof storedFeaturePreferences.compactModel === 'boolean'
+            ? storedFeaturePreferences.compactModel : compactModelControl.checked === true;
+        ownerEnable.checked = typeof storedFeaturePreferences.localAiConsent === 'boolean'
+            ? storedFeaturePreferences.localAiConsent : ownerEnable.checked === true;
         function persistFeaturePreferences() {
             try {
                 localStorage.setItem(featurePreferencesKey, JSON.stringify({
