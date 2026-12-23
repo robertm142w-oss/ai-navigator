@@ -19,7 +19,8 @@ jobs:
       EXPECTED_CERT: 2bb26a04ce6f383dde12c64bf63bae945133f13d17d46e308f9552b03d0d213c
     steps:
       - name: Version
-        run: echo "WORD_VERSION_CODE=$((108 + GITHUB_RUN_NUMBER))" >> "$GITHUB_ENV"
+        run: # Run #20 targets the requested The Word build/versionCode 142; future runs increment by one.
+          echo "WORD_VERSION_CODE=$((122 + GITHUB_RUN_NUMBER))" >> "$GITHUB_ENV"
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
