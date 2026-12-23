@@ -15,3 +15,4 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: node tests/ai-smoke.cjs
+      - run: node --test tests/word-reasoning-bridge.test.cjs
