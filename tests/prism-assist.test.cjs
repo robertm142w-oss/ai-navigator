@@ -117,3 +117,13 @@ test('Android low-memory profile selects the smaller model by default and releas
   assert.ok(html.includes("modelIdleTimeoutMs = 8000"));
   assert.ok(html.includes("the-word-compact-model-user-choice-v1"));
 });
+
+test('interrupted local AI recovers on the next explicit request without an AI settings toggle',()=>{
+  for(const path of ['index.html','www/index.html']){
+    const html=fs.readFileSync(path,'utf8');
+    assert.match(html,/Retrying local AI after the previous interruption/);
+    assert.match(html,/persistent inference[\\s\\S]*marker above is the specific signal/);
+    assert.doesNotMatch(html,/aiStore\\('set', aiPausedKey, 'startup'\\)/);
+    assert.doesNotMatch(html,/AI paused after interrupted launches\\. Turn AI off and on to retry/);
+  }
+});
