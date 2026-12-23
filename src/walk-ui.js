@@ -252,12 +252,17 @@
         const ids = ['walking-map-file', 'walking-map-select', 'walking-map-status', 'walking-search-input',
             'walking-search-button', 'walking-results', 'walking-start-coordinates', 'walking-preview-button',
             'walking-live-button', 'walking-stop-button', 'walking-status', 'walking-instruction',
-            'walking-distance', 'walking-directions', 'walking-remove-map'];
+            'walking-distance', 'walking-directions', 'walking-remove-map', 'walking-map-attribution'];
         if (ids.some(id => !get(id))) return false;
 
         let controller, selectedDestination = null, lastRoute = null;
         const status = message => { get('walking-status').textContent = message; };
         const mapStatus = message => { get('walking-map-status').textContent = message; };
+        function renderAttribution() {
+            const attribution = controller.activeRegion && controller.activeRegion.attribution
+                ? controller.activeRegion.attribution : '';
+            get('walking-map-attribution').textContent = attribution;
+        }
         try {
             const storage = createIndexedDbStore(host.indexedDB);
             controller = createController({ WordWalk: WordWalk, WordWalkLocation: WordWalkLocation, storage: storage });
@@ -322,12 +327,15 @@
                 await controller.selectRegion(selectedId);
                 const map = maps.find(item => item.id === selectedId);
                 mapStatus(map ? 'Loaded ' + map.name + '. Map data stays on this device and works offline.' : 'Offline map loaded.');
+                renderAttribution();
             } else if (maps.length) {
                 select.value = maps[0].id;
                 await controller.selectRegion(maps[0].id);
                 mapStatus('Loaded ' + maps[0].name + '. Map data stays on this device and works offline.');
+                renderAttribution();
             } else {
                 mapStatus('Choose a .walk.json map file to enable offline place search and walking routes.');
+                renderAttribution();
             }
         }
 
@@ -359,6 +367,7 @@
             try {
                 const map = await controller.selectRegion(id);
                 mapStatus('Loaded ' + map.name + '. Map data stays on this device and works offline.');
+                renderAttribution();
                 selectedDestination = null;
                 renderResults([]);
                 get('walking-directions').replaceChildren();
