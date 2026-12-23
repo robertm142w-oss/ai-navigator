@@ -2,9 +2,10 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
+const importedUi = require('../src/walk-ui.js');
 const {
     MAX_IMPORT_BYTES, parseCoordinates, validateMapShape, createController
-} = require('../src/walk-ui.js');
+} = typeof importedUi.createController === 'function' ? importedUi : globalThis.WordWalkUi;
 
 const sample = JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures/portland-downtown-sample.walk.json'), 'utf8'));
 
