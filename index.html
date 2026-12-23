@@ -598,6 +598,7 @@
         <p>Try “Hello,” “Open camera,” “Should I walk or drive?” or “Show diagnostics.” Say “Resume proposal” to continue the latest saved proposal.</p>
     </aside>
     <script src="src/word-safety.js"></script>
+    <script src="src/prism-assist.js"></script>
     <script src="src/voice-face.js"></script>
     <link rel="stylesheet" href="components/mouth/the-mouth.css">
     <link rel="stylesheet" href="render/opening.css">
@@ -1256,20 +1257,6 @@
                 const opening = openWordTool(prompt);
                 if (opening) { await opening; return; }
                 if (window.WordSafety?.isUnwiredLaunch(prompt)) { output.textContent = window.WordSafety.FALLBACK; window.WordSafety.notice(); return; }
-                const prismCalculation = /^prism calculate\s+(.+)$/i.exec(prompt);
-                if (prismCalculation) {
-                    const calculator = window.Capacitor?.Plugins?.PrismMath;
-                    if (window.WordSafety ? !window.WordSafety.supports('prism calculate') : typeof calculator?.calculate !== 'function') { output.textContent = 'PRISM calculator requires the Android app.'; return; }
-                    button.disabled = true;
-                    try {
-                        const result = await wordSafeCall('PRISM calculation', () => calculator.calculate({expression: prismCalculation[1]}));
-                        output.textContent = result.success ? result.value + (result.unit ? ' ' + result.unit : '') : result.code + ': ' + result.message;
-                        aiStatus.textContent = 'PRISM calculator — offline';
-                    } catch (error) { output.textContent = String(error.message || error); }
-                    finally { button.disabled = false; }
-                    return;
-                }
-
                 if (isLocationQuestion(prompt)) {
                     button.disabled = true;
                     aiStatus.textContent = 'Requesting device location…';
@@ -1653,6 +1640,16 @@
             let name = command.toLowerCase().replace(/[’‘]/g, "'").replace(/[.!?]+$/, '').replace(/\s+/g, ' ');
             const opening = typeof openWordTool === 'function' && openWordTool(command);
             if (opening) { await opening; return; }
+            // Lightweight PRISM assistance runs before heavyweight model inference.
+            if (window.PrismAssist?.assist) {
+                const assistance = await wordSafeCall('PRISM assistance',
+                    () => window.PrismAssist.assist({caller:'the-word',input:command}), 15000);
+                if (assistance?.handled) {
+                    displayReply(assistance.reply);
+                    commandStatus.textContent = 'PRISM · ' + assistance.mode;
+                    return;
+                }
+            }
             if (/^i(?:'m| am) flyin(?:g|')?$/.test(name)) {
                 displayReply('Are you traveling by plane, or do you mean something else?');
                 return;
