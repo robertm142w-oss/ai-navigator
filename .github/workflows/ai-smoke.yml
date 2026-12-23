@@ -3,6 +3,8 @@ on:
   push:
     paths:
       - index.html
+      - src/prism-assist.js
+      - scripts/prepare-web.cjs
       - tests/**
       - .github/workflows/ai-smoke.yml
   workflow_dispatch:
@@ -17,3 +19,4 @@ jobs:
       - run: node tests/ai-smoke.cjs
       - run: node --test tests/word-reasoning-bridge.test.cjs
       - run: node --test tests/pattern-engine.test.cjs
+      - run: node --test tests/prism-assist.test.cjs
