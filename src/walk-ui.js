@@ -369,6 +369,7 @@
         get('walking-remove-map').addEventListener('click', async () => {
             const id = get('walking-map-select').value;
             if (!id) { mapStatus('Choose a saved map to remove.'); return; }
+            if (host.confirm && !host.confirm('Remove this offline walking map from this device?')) return;
             try {
                 await controller.removeRegion(id);
                 selectedDestination = null;
