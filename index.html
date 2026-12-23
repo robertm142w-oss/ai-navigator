@@ -728,18 +728,52 @@
         const memoryKey = 'ai-navigator-team-v1';
         const offlineReasoning = document.getElementById('offline-reasoning');
         const onlineFunctions = document.getElementById('online-functions');
+        const teamModeControl = document.getElementById('teamMode');
+        const compactModelControl = document.getElementById('compact-model');
+        const ownerEnable = document.getElementById('ownerEnable');
         const featurePreferencesKey = 'the-word-ai-feature-preferences-v1';
+        let storedFeaturePreferences = {};
         try {
             const stored = JSON.parse(localStorage.getItem(featurePreferencesKey) || '{}');
-            offlineReasoning.checked = stored?.offline !== false;
-            onlineFunctions.checked = stored?.online !== false;
-        } catch { /* First launch defaults are on. Network consent is still separate. */ }
+            if (stored && typeof stored === 'object' && !Array.isArray(stored)) storedFeaturePreferences = stored;
+        } catch { /* A corrupt preference record is treated like a first launch. */ }
+        // Persist app-level choices independently from Android runtime grants. Local-AI consent
+        // remains opt-in on first launch, but an owner's explicit choice survives normal restarts
+        // and same-package signed updates. Android still owns microphone/camera/location grants.
+        offlineReasoning.checked = storedFeaturePreferences.offline !== false;
+        onlineFunctions.checked = storedFeaturePreferences.online !== false;
+        teamModeControl.checked = typeof storedFeaturePreferences.teamMode === 'boolean'
+            ? storedFeaturePreferences.teamMode : teamModeControl.checked === true;
+        compactModelControl.checked = typeof storedFeaturePreferences.compactModel === 'boolean'
+            ? storedFeaturePreferences.compactModel : compactModelControl.checked === true;
+        ownerEnable.checked = typeof storedFeaturePreferences.localAiConsent === 'boolean'
+            ? storedFeaturePreferences.localAiConsent : ownerEnable.checked === true;
+        function persistFeaturePreferences() {
+            try {
+                localStorage.setItem(featurePreferencesKey, JSON.stringify({
+                    offline: offlineReasoning.checked === true,
+                    online: onlineFunctions.checked === true,
+                    teamMode: teamModeControl.checked === true,
+                    compactModel: compactModelControl.checked === true,
+                    localAiConsent: ownerEnable.checked === true
+                }));
+                return true;
+            } catch {
+                return false;
+            }
+        }
+        function reportPreferenceSave() {
+            if (!persistFeaturePreferences()) {
+                commandStatus.textContent = 'Could not save this preference on this device.';
+            }
+        }
         for (const field of [offlineReasoning, onlineFunctions]) field.addEventListener('change', () => {
-            try { localStorage.setItem(featurePreferencesKey, JSON.stringify({
-                offline: offlineReasoning.checked === true, online: onlineFunctions.checked === true
-            })); } catch { commandStatus.textContent = 'Could not save this preference on this device.'; }
+            reportPreferenceSave();
             if (!offlineReasoning.checked || !onlineFunctions.checked) resetInference(new Error(cancelledMessage));
         });
+        for (const field of [teamModeControl, compactModelControl]) {
+            field.addEventListener('change', reportPreferenceSave);
+        }
         const proposalCheckpointKey = 'ai-navigator-proposals-v1';
         function readMemory() { try { const v = JSON.parse(localStorage.getItem(memoryKey) || '[]'); return Array.isArray(v) ? v.slice(-8) : []; } catch { return []; } }
         function saveMemory(entry) { try { localStorage.setItem(memoryKey, JSON.stringify([...readMemory(), entry].slice(-8))); return true; } catch { return false; } }
@@ -764,7 +798,7 @@
         writeQueue(readQueue().map(t=>['running','retrying','queued'].includes(t.status)?{...t,status:'interrupted'}:t));
         let aiWorker;
         let aiWorkerDtype;
-        const compactModel = document.getElementById('compact-model');
+        const compactModel = compactModelControl;
         let currentInference;
         let modelIdleTimer;
         let proposalRun;
@@ -808,7 +842,8 @@
             }
         }
 
-        document.getElementById('ownerEnable').onchange = event => {
+        ownerEnable.onchange = event => {
+            reportPreferenceSave();
             if (event.target.checked && localAIPaused()) {
                 aiStore('remove', aiPausedKey);
                 document.getElementById('aiStatus').textContent = 'Local AI unpaused. It will try again on your next request.';
