@@ -9,7 +9,7 @@ const {
 const sample = JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures/portland-downtown-sample.walk.json'), 'utf8'));
 
 function makeHarness(options = {}) {
-    const records = new Map();
+    const records = options.records || new Map();
     const storage = {
         async put(record) { records.set(record.id, structuredClone(record)); },
         async get(id) { const value = records.get(id); return value ? structuredClone(value) : null; },
@@ -83,12 +83,11 @@ test('imports a map into persistent storage and makes it selectable after contro
     assert.equal(list.length, 1);
     assert.equal(list[0].bytes, 1463);
 
-    const h2 = makeHarness();
-    // Share the first harness's persistent store to model an app restart.
-    h2.controller;
-    const selected = await h.controller.selectRegion(imported.id);
+    const h2 = makeHarness({records: h.records});
+    const selected = await h2.controller.selectRegion(imported.id);
     assert.equal(selected.id, imported.id);
-    assert.equal(h.controller.activeRegion.name, sample.region.name);
+    assert.equal(h2.controller.activeRegion.name, sample.region.name);
+    assert.equal(h2.calls.loads, 1);
 });
 
 test('search, manual route preview and live walk use the selected offline graph', async () => {
