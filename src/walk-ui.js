@@ -18,7 +18,7 @@
     'use strict';
     const MAX_IMPORT_BYTES = 12 * 1024 * 1024;
     const DB_NAME = 'the-word-offline-walking';
-    const DB_VERSION = 1;
+    const DB_VERSION = 2;
     const STORE_META = 'region-meta';
     const STORE_DATA = 'region-data';
 
@@ -38,13 +38,29 @@
             !Array.isArray(data.edges) || data.edges.length < 3 || data.edges.length % 3 !== 0) {
             throw new Error('The walking map has an invalid node or street-connection table.');
         }
-        if (data.nodes.some(value => !Number.isFinite(value)) ||
+        for (let i = 0; i < data.nodes.length; i += 2) {
+            const latitude = data.nodes[i], longitude = data.nodes[i + 1];
+            if (!Number.isFinite(latitude) || !Number.isFinite(longitude) ||
+                Math.abs(latitude) > 90 || Math.abs(longitude) > 180) {
+                throw new Error('The walking map contains invalid coordinates.');
+            }
+        }
+        if (!Array.isArray(data.names) || data.names.length < 1 ||
             data.edges.some(value => !Number.isSafeInteger(value) || value < 0)) {
-            throw new Error('The walking map contains invalid coordinates or street connections.');
+            throw new Error('The walking map contains invalid street connections or names.');
         }
         const nodeCount = data.nodes.length / 2;
-        if (data.edges.some((value, index) => index % 3 < 2 && value >= nodeCount)) {
-            throw new Error('The walking map references a missing street node.');
+        if (data.edges.some((value, index) =>
+            index % 3 === 2 ? value >= data.names.length : value >= nodeCount)) {
+            throw new Error('The walking map references a missing street node or street name.');
+        }
+        for (const field of ['addresses', 'places']) {
+            if (data[field] !== undefined && (!Array.isArray(data[field]) ||
+                data[field].some(row => !Array.isArray(row) || row.length < 3 ||
+                    typeof row[0] !== 'string' || !Number.isFinite(row[1]) ||
+                    !Number.isFinite(row[2]) || Math.abs(row[1]) > 90 || Math.abs(row[2]) > 180))) {
+                throw new Error('The walking map contains an invalid ' + field + ' index.');
+            }
         }
         if (!data.region || typeof data.region.name !== 'string' || !data.region.name.trim()) {
             throw new Error('The walking map is missing its region name.');
@@ -142,6 +158,7 @@
         async function importRegion(name, data, bytes = 0) {
             validateMapShape(data);
             const region = WordWalk.loadRegion(data);
+            stop();
             const regionName = String(name || data.region.name).trim().slice(0, 100) || data.region.name;
             const id = slug(data.region.id || regionName) + '-' + idFactory();
             const record = { id, name: regionName, importedAt: now(), bytes, data };
@@ -157,7 +174,9 @@
             const record = await storage.get(id);
             if (!record) throw new Error('That offline map is no longer saved on this device.');
             validateMapShape(record.data);
-            activeRegion = WordWalk.loadRegion(record.data);
+            const region = WordWalk.loadRegion(record.data);
+            stop();
+            activeRegion = region;
             activeMapId = id;
             return { id: record.id, name: record.name, importedAt: record.importedAt, bytes: record.bytes };
         }
