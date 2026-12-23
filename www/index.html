@@ -664,10 +664,10 @@
         }
 
         async function startTracking() {
-            stopOfflineWalk(false);
             const destination = parseDest(document.getElementById('userInput').value);
             if (!destination) { statusDiv.textContent = 'Enter valid latitude and longitude.'; return; }
             if (!navigator.geolocation) { statusDiv.textContent = 'Location is unavailable.'; return; }
+            stopOfflineWalk(false);
             if (watchId !== null) { updateNav(); return; }
             const session = ++navigationSession;
             statusDiv.textContent = 'Finding your location…';
@@ -2080,6 +2080,12 @@
             if (/^(?:stop|end|cancel) navigation$/.test(name)) {
                 stopTracking();
                 displayReply('Navigation stopped.');
+                return;
+            }
+            if (/^(?:(?:open|show) )?(?:offline walking|walking map|offline map)$/.test(name)) {
+                openNavigation();
+                document.getElementById('offline-walk-panel').open = true;
+                displayReply('Offline walking is open. Import or restore a local walking map, then search for a destination.');
                 return;
             }
             if (/^(?:show |open |start )?navigation$/.test(name) || /^(?:navigate|go|walk) to\b/.test(name)) {
