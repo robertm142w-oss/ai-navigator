@@ -19,7 +19,8 @@
     const MAX_IMPORT_BYTES = 12 * 1024 * 1024;
     const DB_NAME = 'the-word-offline-walking';
     const DB_VERSION = 1;
-    const STORE_NAME = 'regions';
+    const STORE_META = 'region-meta';
+    const STORE_DATA = 'region-data';
 
     function parseCoordinates(value) {
         const parts = String(value || '').split(',').map(part => part.trim());
@@ -67,7 +68,8 @@
                     const request = indexedDB.open(DB_NAME, DB_VERSION);
                     request.onupgradeneeded = () => {
                         const db = request.result;
-                        if (!db.objectStoreNames.contains(STORE_NAME)) db.createObjectStore(STORE_NAME, { keyPath: 'id' });
+                        if (!db.objectStoreNames.contains(STORE_META)) db.createObjectStore(STORE_META, { keyPath: 'id' });
+                        if (!db.objectStoreNames.contains(STORE_DATA)) db.createObjectStore(STORE_DATA, { keyPath: 'id' });
                     };
                     request.onsuccess = () => resolve(request.result);
                     request.onerror = () => reject(request.error || new Error('Could not open offline map storage.'));
@@ -76,7 +78,7 @@
             }
             return dbPromise;
         }
-        async function requestResult(request) {
+        function requestResult(request) {
             return new Promise((resolve, reject) => {
                 request.onsuccess = () => resolve(request.result);
                 request.onerror = () => reject(request.error || new Error('Offline map storage request failed.'));
@@ -85,35 +87,41 @@
         return {
             async put(record) {
                 const db = await database();
-                const tx = db.transaction(STORE_NAME, 'readwrite');
+                const tx = db.transaction([STORE_META, STORE_DATA], 'readwrite');
                 const done = new Promise((resolve, reject) => {
                     tx.oncomplete = resolve;
                     tx.onerror = () => reject(tx.error || new Error('Could not save this offline map.'));
                     tx.onabort = () => reject(tx.error || new Error('Offline map save was cancelled.'));
                 });
-                tx.objectStore(STORE_NAME).put(record);
+                tx.objectStore(STORE_META).put({
+                    id: record.id, name: record.name, importedAt: record.importedAt, bytes: record.bytes
+                });
+                tx.objectStore(STORE_DATA).put({ id: record.id, data: record.data });
                 await done;
             },
             async get(id) {
                 const db = await database();
-                return requestResult(db.transaction(STORE_NAME, 'readonly').objectStore(STORE_NAME).get(id));
+                const tx = db.transaction([STORE_META, STORE_DATA], 'readonly');
+                const metaRequest = tx.objectStore(STORE_META).get(id);
+                const dataRequest = tx.objectStore(STORE_DATA).get(id);
+                const results = await Promise.all([requestResult(metaRequest), requestResult(dataRequest)]);
+                return results[0] && results[1] ? { ...results[0], data: results[1].data } : null;
             },
             async list() {
                 const db = await database();
-                const records = await requestResult(db.transaction(STORE_NAME, 'readonly').objectStore(STORE_NAME).getAll());
-                return records.map(record => ({
-                    id: record.id, name: record.name, importedAt: record.importedAt, bytes: record.bytes
-                })).sort((a, b) => b.importedAt - a.importedAt);
+                const records = await requestResult(db.transaction(STORE_META, 'readonly').objectStore(STORE_META).getAll());
+                return records.sort((a, b) => b.importedAt - a.importedAt);
             },
             async remove(id) {
                 const db = await database();
-                const tx = db.transaction(STORE_NAME, 'readwrite');
+                const tx = db.transaction([STORE_META, STORE_DATA], 'readwrite');
                 const done = new Promise((resolve, reject) => {
                     tx.oncomplete = resolve;
                     tx.onerror = () => reject(tx.error || new Error('Could not remove this offline map.'));
                     tx.onabort = () => reject(tx.error || new Error('Offline map removal was cancelled.'));
                 });
-                tx.objectStore(STORE_NAME).delete(id);
+                tx.objectStore(STORE_META).delete(id);
+                tx.objectStore(STORE_DATA).delete(id);
                 await done;
             }
         };
