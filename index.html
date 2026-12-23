@@ -412,6 +412,32 @@
                 <button type="button" id="start-btn">Start navigation</button>
                 <button type="button" id="unit-toggle">Unit: Meters</button>
             </div>
+            <details class="utility" id="offline-walk-panel">
+                <summary>Offline turn-by-turn walking</summary>
+                <p class="hint">Import a .walk.json map saved on this device. Search for an address, place or street; routing and search work offline. A map is not included automatically.</p>
+                <label class="label" for="walk-map-file">Import walking map (maximum 55 MB)</label>
+                <input type="file" id="walk-map-file" accept=".walk.json,application/json">
+                <div class="actions">
+                    <button type="button" id="walk-map-restore">Restore saved map</button>
+                    <button type="button" id="walk-map-clear">Remove saved map</button>
+                </div>
+                <p id="walk-map-status" role="status">No offline walking map loaded.</p>
+                <p id="walk-map-attribution" class="hint"></p>
+                <label class="label" for="walk-destination-query">Search this map</label>
+                <input type="text" id="walk-destination-query" placeholder="Address, place or street" autocomplete="off">
+                <div class="actions">
+                    <button type="button" id="walk-search" disabled>Search offline</button>
+                    <select id="walk-destination-results" aria-label="Offline walking destinations" disabled></select>
+                </div>
+                <div class="actions">
+                    <button type="button" id="walk-start" disabled>Start walking</button>
+                    <button type="button" id="walk-stop" disabled>Stop walking</button>
+                </div>
+                <label class="label" for="walk-manual-start">Manual starting point (latitude, longitude)</label>
+                <input type="text" id="walk-manual-start" placeholder="45.5204, -122.6801" inputmode="decimal" autocomplete="off">
+                <button type="button" id="walk-manual-start-btn" disabled>Use manual start (no GPS)</button>
+                <p id="walk-route-status" role="status" aria-live="polite">Load a map and choose a destination to begin.</p>
+            </details>
         </section>
 
         <button type="button" id="permissions-btn" aria-haspopup="dialog">Permissions &amp; controls</button>
@@ -604,6 +630,9 @@
     <script type="module" src="render/opening.js"></script>
     <script src="render/face.js"></script>
     <script src="src/the-mouth.js"></script>
+    <script src="src/walk-core.js"></script>
+    <script src="src/walk-location.js"></script>
+    <script src="src/walk-ui.js"></script>
     <script src="src/spatial-gesture-engine.js"></script>
     <script src="src/orb-stage.js"></script>
     <script src="src/pattern-engine.js"></script>
@@ -616,6 +645,7 @@
         let navigationSession = 0;
 
         function stopTracking() {
+            stopOfflineWalk(false);
             navigationSession++;
             if (watchId !== null) navigator.geolocation.clearWatch(watchId);
             watchId = null;
@@ -637,6 +667,7 @@
             const destination = parseDest(document.getElementById('userInput').value);
             if (!destination) { statusDiv.textContent = 'Enter valid latitude and longitude.'; return; }
             if (!navigator.geolocation) { statusDiv.textContent = 'Location is unavailable.'; return; }
+            stopOfflineWalk(false);
             if (watchId !== null) { updateNav(); return; }
             const session = ++navigationSession;
             statusDiv.textContent = 'Finding your location…';
@@ -724,8 +755,12 @@
             const a = Math.sin(dp / 2) ** 2 + Math.cos(p1) * Math.cos(p2) * Math.sin(dl / 2) ** 2;
             return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
         }
-        
+
         const memoryKey = 'ai-navigator-team-v1';
+
+
+
+
         const offlineReasoning = document.getElementById('offline-reasoning');
         const onlineFunctions = document.getElementById('online-functions');
         const teamModeControl = document.getElementById('teamMode');
@@ -1349,6 +1384,257 @@
         const shareReply = document.getElementById('share-reply');
         let shareText = '';
 
+        // ---- Optional offline walking map: imported and stored locally, never fetched from a server. ----
+        const walkMapFile = document.getElementById('walk-map-file');
+        const walkMapStatus = document.getElementById('walk-map-status');
+        const walkMapAttribution = document.getElementById('walk-map-attribution');
+        const walkQuery = document.getElementById('walk-destination-query');
+        const walkResultsSelect = document.getElementById('walk-destination-results');
+        const walkSearchButton = document.getElementById('walk-search');
+        const walkStartButton = document.getElementById('walk-start');
+        const walkStopButton = document.getElementById('walk-stop');
+        const walkManualInput = document.getElementById('walk-manual-start');
+        const walkManualButton = document.getElementById('walk-manual-start-btn');
+        const walkRouteStatus = document.getElementById('walk-route-status');
+        const walkMapUI = window.WordWalkUI;
+        const walkCore = window.WordWalk;
+        const walkLocation = window.WordWalkLocation;
+        const walkStore = walkMapUI?.createRegionStore?.();
+        let walkRegion = null;
+        let walkMetadata = null;
+        let walkResults = [];
+        let walkDestination = null;
+        let walkSession = null;
+
+        function syncWalkControls() {
+            const available = !!(walkCore && walkLocation && walkMapUI);
+            const queryReady = !!walkRegion && walkQuery.value.trim().length >= 2;
+            walkMapFile.disabled = !available;
+            walkSearchButton.disabled = !queryReady;
+            walkResultsSelect.disabled = !walkResults.length;
+            walkStartButton.disabled = !walkRegion || !walkDestination || !!walkSession;
+            walkStopButton.disabled = !walkSession;
+            const manual = parseDest(walkManualInput.value);
+            walkManualButton.disabled = !walkRegion || !walkDestination || !manual;
+            document.getElementById('walk-map-restore').disabled = !available || !walkStore;
+            document.getElementById('walk-map-clear').disabled = !available || !walkStore;
+        }
+
+        function setWalkMap(imported, fileName) {
+            walkRegion = imported.region;
+            walkMetadata = imported.metadata;
+            walkResults = [];
+            walkDestination = null;
+            walkResultsSelect.replaceChildren();
+            walkResultsSelect.add(new Option('Choose a destination after searching', ''));
+            walkResultsSelect.value = '';
+            walkMapStatus.textContent = walkMetadata.name + ' loaded • ' +
+                walkMetadata.nodeCount.toLocaleString() + ' nodes • ' +
+                walkMetadata.edgeCount.toLocaleString() + ' walking links • ' +
+                walkMetadata.addressCount.toLocaleString() + ' addresses • ' +
+                walkMetadata.placeCount.toLocaleString() + ' places';
+            walkMapAttribution.textContent = walkMetadata.attribution || '';
+            walkRouteStatus.textContent = 'Map ready. Search for an address, place or street.';
+            syncWalkControls();
+        }
+
+        function searchOfflineDestinations() {
+            if (!walkRegion || !walkMapUI) {
+                walkRouteStatus.textContent = 'Import or restore an offline walking map first.';
+                return [];
+            }
+            try {
+                const near = currentPos?.coords ? {
+                    latitude: currentPos.coords.latitude,
+                    longitude: currentPos.coords.longitude,
+                } : null;
+                walkResults = walkMapUI.searchDestinations(walkRegion, walkQuery.value, walkCore, near, 8);
+                walkResultsSelect.replaceChildren();
+                if (!walkResults.length) {
+                    walkDestination = null;
+                    walkResultsSelect.add(new Option('No matches in this map', ''));
+                    walkRouteStatus.textContent = 'No matching address, place or street was found in the saved map.';
+                } else {
+                    walkResults.forEach((item, index) => {
+                        const option = new Option(item.label + ' · ' + item.kind, String(index));
+                        walkResultsSelect.add(option);
+                    });
+                    walkResultsSelect.selectedIndex = 0;
+                    walkDestination = walkResults[0];
+                    walkRouteStatus.textContent = walkResults.length + ' offline result(s). Select the destination and tap Start walking.';
+                }
+                syncWalkControls();
+                return walkResults;
+            } catch (error) {
+                walkRouteStatus.textContent = error?.message || 'Offline search could not be completed.';
+                walkResults = [];
+                walkDestination = null;
+                syncWalkControls();
+                return [];
+            }
+        }
+
+        function createOfflineWalkSession(destination) {
+            return walkLocation.createWalkSession({
+                region: walkRegion,
+                destination,
+                onUpdate(state) {
+                    const remaining = Number.isFinite(state.remainingMeters) ? state.remainingMeters : null;
+                    const toTurn = Number.isFinite(state.distanceToManeuver) ? state.distanceToManeuver : null;
+                    const format = metres => useMetric ? Math.round(metres) + ' m' : Math.round(metres * 3.28084) + ' ft';
+                    const parts = [state.instruction || 'Following the walking route'];
+                    if (toTurn !== null) parts.push(format(toTurn) + ' to next turn');
+                    if (remaining !== null) parts.push(format(remaining) + ' remaining');
+                    walkRouteStatus.textContent = parts.join(' · ');
+                    statusDiv.textContent = 'Offline walking • ' + (state.status || 'active');
+                    if (Number.isFinite(state.arrowAngle)) {
+                        document.getElementById('scene').hidden = false;
+                        staleWarning.style.display = 'none';
+                        arrowContainer.style.transform = 'rotateX(60deg) rotateZ(' + state.arrowAngle + 'deg)';
+                    } else {
+                        document.getElementById('scene').hidden = true;
+                    }
+                    if (state.status === 'arrived') {
+                        walkRouteStatus.textContent = state.instruction || 'You have arrived.';
+                        stopOfflineWalk(false);
+                    }
+                },
+                onSpeak(instruction) { speakReply(instruction); },
+                onError(error) {
+                    walkRouteStatus.textContent = error?.message || 'Walking location is unavailable.';
+                    if (error?.code === 'denied' || error?.code === 'unavailable') {
+                        walkRouteStatus.textContent += ' You can enter your current coordinates below and use manual start.';
+                    }
+                },
+            });
+        }
+
+        function stopOfflineWalk(showMessage = true) {
+            if (walkSession) {
+                try { walkSession.stop(); } catch {}
+            }
+            walkSession = null;
+            document.getElementById('scene').hidden = true;
+            arrowContainer.style.transform = '';
+            if (showMessage) walkRouteStatus.textContent = 'Offline walking stopped.';
+            syncWalkControls();
+        }
+
+        function startOfflineWalking() {
+            if (!walkRegion || !walkMapUI || !walkDestination) {
+                walkRouteStatus.textContent = 'Load a map and select a destination first.';
+                return;
+            }
+            stopTracking();
+            walkSession = createOfflineWalkSession(walkDestination);
+            walkRouteStatus.textContent = 'Requesting device location for this walk…';
+            const started = walkSession.start();
+            if (started === false) {
+                walkRouteStatus.textContent = 'Location is unavailable. Enter your current coordinates below for a manual start.';
+            }
+            syncWalkControls();
+        }
+
+        function startManualOfflineWalking() {
+            if (!walkRegion || !walkDestination) {
+                walkRouteStatus.textContent = 'Load a map and select a destination first.';
+                return;
+            }
+            const start = parseDest(walkManualInput.value);
+            if (!start) {
+                walkRouteStatus.textContent = 'Enter latitude and longitude, separated by a comma.';
+                return;
+            }
+            stopTracking();
+            walkSession = createOfflineWalkSession(walkDestination);
+            walkSession.startManual();
+            walkSession.setManualStart({ latitude: start.lat, longitude: start.lon });
+            syncWalkControls();
+        }
+
+        walkMapFile.addEventListener('change', async () => {
+            const file = walkMapFile.files?.[0];
+            if (!file) return;
+            walkMapStatus.textContent = 'Checking and importing the selected map… Keep The Word open while this runs.';
+            walkMapFile.disabled = true;
+            try {
+                const imported = await walkMapUI.loadRegionFile(file, walkCore);
+                stopOfflineWalk(false);
+                setWalkMap(imported, file.name);
+                try {
+                    await walkStore.save(file, imported.metadata);
+                    walkMapStatus.textContent += ' • Saved on this device for later restore.';
+                } catch (error) {
+                    walkMapStatus.textContent += ' • Loaded for this session, but could not save: ' + (error?.message || 'storage unavailable');
+                }
+            } catch (error) {
+                walkMapStatus.textContent = error?.message || 'The selected walking map could not be loaded.';
+            } finally {
+                walkMapFile.value = '';
+                syncWalkControls();
+            }
+        });
+
+        document.getElementById('walk-map-restore').addEventListener('click', async () => {
+            if (!walkStore) { walkMapStatus.textContent = 'On-device map storage is unavailable.'; return; }
+            walkMapStatus.textContent = 'Restoring the saved offline map…';
+            try {
+                const saved = await walkStore.get();
+                if (!saved?.blob) {
+                    walkMapStatus.textContent = 'No saved offline map was found on this device.';
+                    return;
+                }
+                const imported = await walkMapUI.parseRegionBlob(saved.blob, walkCore);
+                stopOfflineWalk(false);
+                setWalkMap(imported, saved.metadata?.fileName || 'saved map');
+                walkMapStatus.textContent += ' • Restored ' + (saved.metadata?.fileName || 'saved map') + '.';
+            } catch (error) {
+                walkMapStatus.textContent = error?.message || 'The saved offline map could not be restored.';
+            } finally {
+                syncWalkControls();
+            }
+        });
+
+        document.getElementById('walk-map-clear').addEventListener('click', async () => {
+            if (!walkStore) { walkMapStatus.textContent = 'On-device map storage is unavailable.'; return; }
+            try {
+                stopOfflineWalk(false);
+                await walkStore.clear();
+                walkRegion = null;
+                walkMetadata = null;
+                walkResults = [];
+                walkDestination = null;
+                walkResultsSelect.replaceChildren(new Option('No map loaded', ''));
+                walkMapStatus.textContent = 'Saved offline map removed from this device.';
+                walkMapAttribution.textContent = '';
+                walkRouteStatus.textContent = 'Import a map to use offline walking.';
+            } catch (error) {
+                walkMapStatus.textContent = error?.message || 'The saved map could not be removed.';
+            } finally {
+                syncWalkControls();
+            }
+        });
+
+        walkQuery.addEventListener('input', syncWalkControls);
+        walkQuery.addEventListener('keydown', event => {
+            if (event.key === 'Enter') { event.preventDefault(); searchOfflineDestinations(); }
+        });
+        walkSearchButton.addEventListener('click', searchOfflineDestinations);
+        walkResultsSelect.addEventListener('change', () => {
+            const index = Number(walkResultsSelect.value);
+            walkDestination = Number.isInteger(index) ? walkResults[index] || null : null;
+            syncWalkControls();
+        });
+        walkStartButton.addEventListener('click', startOfflineWalking);
+        walkStopButton.addEventListener('click', () => stopOfflineWalk());
+        walkManualInput.addEventListener('input', syncWalkControls);
+        walkManualButton.addEventListener('click', startManualOfflineWalking);
+        if (!walkMapUI || !walkCore || !walkLocation) {
+            walkMapStatus.textContent = 'Offline walking is not wired in this build.';
+        }
+        syncWalkControls();
+        window.addEventListener?.('pagehide', () => stopOfflineWalk(false));
+
         stopAI.addEventListener('click', () => resetInference(new Error(cancelledMessage)));
         shareReply.addEventListener('click', async () => {
             try {
@@ -1800,9 +2086,15 @@
                 displayReply('Navigation stopped.');
                 return;
             }
-            if (/^(?:show |open |start )?navigation$/.test(name) || /^(?:navigate|go) to\b/.test(name)) {
+            if (/^(?:(?:open|show) )?(?:offline walking|walking map|offline map)$/.test(name)) {
                 openNavigation();
-                const target = command.match(/^(?:navigate|go) to\s+(.+)$/i)?.[1];
+                document.getElementById('offline-walk-panel').open = true;
+                displayReply('Offline walking is open. Import or restore a local walking map, then search for a destination.');
+                return;
+            }
+            if (/^(?:show |open |start )?navigation$/.test(name) || /^(?:navigate|go|walk) to\b/.test(name)) {
+                openNavigation();
+                const target = command.match(/^(?:navigate|go|walk) to\s+(.+)$/i)?.[1];
                 if (target) {
                     const coordinates = target.replace(/\s+comma\s+/gi, ', ').replace(/\bminus\s+(?=\d)/gi, '-');
                     if (parseDest(coordinates)) {
@@ -1810,8 +2102,17 @@
                         await startTracking();
                         return;
                     }
+                    if (walkRegion) {
+                        walkQuery.value = target;
+                        const results = searchOfflineDestinations();
+                        displayReply(results.length
+                            ? 'I found ' + results.length + ' offline destination(s). Review the choices in Navigation, then tap Start walking.'
+                            : 'I could not find that destination in the saved offline map. Try a nearby address, place or street name.');
+                        walkQuery.focus();
+                        return;
+                    }
                 }
-                displayReply('Enter destination coordinates in Navigation.');
+                displayReply('Enter destination coordinates, or import an offline walking map to search for an address or place.');
                 return;
             }
             if (/^reflect(?:\s|$)/i.test(command)) {
