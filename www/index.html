@@ -756,6 +756,8 @@
             return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
         }
 
+        const memoryKey = 'ai-navigator-team-v1';
+
         // ---- Optional offline walking map: imported and stored locally, never fetched from a server. ----
         const walkMapFile = document.getElementById('walk-map-file');
         const walkMapStatus = document.getElementById('walk-map-status');
@@ -1007,7 +1009,7 @@
         syncWalkControls();
         window.addEventListener('pagehide', () => stopOfflineWalk(false));
 
-        const memoryKey = 'ai-navigator-team-v1';
+
         const offlineReasoning = document.getElementById('offline-reasoning');
         const onlineFunctions = document.getElementById('online-functions');
         const teamModeControl = document.getElementById('teamMode');
