@@ -15,6 +15,8 @@ permissions:
 env:
   BBOX_LONLAT: "-122.84,45.43,-122.47,45.65"   # osmium order: minLon,minLat,maxLon,maxLat
   BBOX_LATLON: "45.43,-122.84,45.65,-122.47"
+  CENTRAL_BBOX_LONLAT: "-122.705,45.515,-122.655,45.535"
+  CENTRAL_BBOX_LATLON: "45.515,-122.705,45.535,-122.655"
   DECLINATION: "14.6"                          # degrees east; verify at ngdc.noaa.gov before release
 jobs:
   build:
@@ -47,11 +49,23 @@ jobs:
           /usr/bin/time -v python3 scripts/build-walk-region.py portland-walk.osm out/portland.walk.json \
             --id portland --name Portland --bbox "$BBOX_LATLON" --declination "$DECLINATION" 2> build-log.txt || { cat build-log.txt; exit 1; }
           grep -E '^\{|Maximum resident|Elapsed' build-log.txt
+      - name: Build bounded central Portland map for low-memory phones
+        run: |
+          osmium extract -b "$CENTRAL_BBOX_LONLAT" --strategy complete_ways oregon.osm.pbf -o portland-central.osm.pbf
+          osmium tags-filter portland-central.osm.pbf w/highway nw/addr:housenumber nw/name -o portland-central-walk.osm.pbf
+          osmium cat portland-central-walk.osm.pbf -o portland-central-walk.osm
+          /usr/bin/time -v python3 scripts/build-walk-region.py portland-central-walk.osm out/portland-central.walk.json \
+            --id portland-central --name "Portland Central" --bbox "$CENTRAL_BBOX_LATLON" --declination "$DECLINATION" 2> central-build-log.txt || { cat central-build-log.txt; exit 1; }
+          grep -E '^\\{|Maximum resident|Elapsed' central-build-log.txt
+          bytes=$(stat -c %s out/portland-central.walk.json)
+          echo "Central map bytes: $bytes"
+          test "$bytes" -le 12582912
       - name: Measure
         run: |
           node --expose-gc scripts/walk-benchmark.cjs out/portland.walk.json 300 | tee out/portland-benchmark.json
+          node --expose-gc scripts/walk-benchmark.cjs out/portland-central.walk.json 100 | tee out/portland-central-benchmark.json
           cp osm-timestamp.txt out/
-          printf 'Map data (c) OpenStreetMap contributors, ODbL 1.0. https://www.openstreetmap.org/copyright\n' > out/ATTRIBUTION.txt
+          printf 'Map data (c) OpenStreetMap contributors, ODbL 1.0. https://www.openstreetmap.org/copyright\\n' > out/ATTRIBUTION.txt
       - uses: actions/upload-artifact@v4
         with:
           name: the-word-walk-portland
