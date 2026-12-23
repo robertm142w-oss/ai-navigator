@@ -75,7 +75,7 @@ async function reload() {
     // The focused smoke harness extracts sendMessage without the page's shared PRISM helper.
     // Stub the helper as unhandled so this suite continues testing the AI worker path only.
     context.requestPrismAssistance = async () => null;
-    context.getLocalPrismColor = () => null;
+    evaluate('function getLocalPrismColor() { return null; }');
     evaluate(html.slice(start, scriptEnd));
     evaluate('loadCommanderWorkflow = async () => commanderModule');
 }
