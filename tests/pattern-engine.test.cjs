@@ -161,3 +161,26 @@ test('turning Online Functions off blocks both Python download and reasoning ser
     assert.equal(contacted, 0);
     assert.match((await engine.handle({kind: 'fact', text: 'Desk is left of the door'})).output, /Noted/);
 });
+
+
+// Regression guard for low-memory Android devices with an explicitly configured reasoning server.
+test('a configured reasoning server is used without starting the heavy on-device Python runtime', async () => {
+    let pythonLoads = 0;
+    const engine = createPatternEngine({
+        storage: memoryStorage(),
+        fetch: async () => { throw new Error('server unavailable'); },
+        settings: () => ({
+            allowDownload: true,
+            serverUrl: 'https://reasoning.example.test',
+            token: 'test-token-123456',
+            deviceEnabled: true,
+            networkEnabled: true
+        }),
+        loadScript: async () => { pythonLoads++; }
+    });
+    await assert.rejects(
+        engine.handle({kind: 'decide', question: 'Should I walk?'}),
+        /reasoning server could not be reached/
+    );
+    assert.equal(pythonLoads, 0, 'must not load Pyodide as a crash-prone fallback on the phone');
+});
