@@ -1633,7 +1633,7 @@
             walkMapStatus.textContent = 'Offline walking is not wired in this build.';
         }
         syncWalkControls();
-        window.addEventListener('pagehide', () => stopOfflineWalk(false));
+        window.addEventListener?.('pagehide', () => stopOfflineWalk(false));
 
         stopAI.addEventListener('click', () => resetInference(new Error(cancelledMessage)));
         shareReply.addEventListener('click', async () => {
