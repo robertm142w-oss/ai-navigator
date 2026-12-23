@@ -26,7 +26,7 @@
 
   function normalize(value){
     return String(value || '').trim().toLowerCase()
-      .replace(/[’‘]/g, "'").replace(/[.!?]+$/, '').replace(/\\s+/g, ' ');
+      .replace(/[’‘]/g, "'").replace(/[.!?]+$/, '').replace(/\s+/g, ' ');
   }
 
   function hash(value){
@@ -95,7 +95,7 @@
         reply:'Opening Movie Maker.'};
     }
 
-    const calculation = text.match(/^prism calculate\\s+(.+)$/i);
+    const calculation = text.match(/^prism calculate\s+(.+)$/i);
     if(calculation){
       const plugins = deps.plugins || root.Capacitor?.Plugins || {};
       const safety = deps.safety || root.WordSafety;
