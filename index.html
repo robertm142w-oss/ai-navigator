@@ -1292,10 +1292,10 @@
                 const opening = openWordTool(prompt);
                 if (opening) { await opening; return; }
                 if (window.WordSafety?.isUnwiredLaunch(prompt)) { output.textContent = window.WordSafety.FALLBACK; window.WordSafety.notice(); return; }
-                const assistance = await requestPrismAssistance(prompt);
-                if (assistance?.handled) {
-                    output.textContent = assistance.reply;
-                    aiStatus.textContent = 'PRISM · ' + assistance.mode;
+                const localColor = getLocalPrismColor(prompt);
+                if (localColor?.handled) {
+                    output.textContent = localColor.reply;
+                    aiStatus.textContent = 'PRISM · ' + localColor.mode;
                     return true;
                 }
                 const prismCalculation = /^prism calculate\s+(.+)$/i.exec(prompt);
@@ -1382,6 +1382,20 @@
         }
         const commandInput = document.getElementById('aiPrompt');
         const wordSafeCall = (label, fn, ms=15000, options={}) => window.WordSafety ? window.WordSafety.call(label,fn,ms,options) : Promise.resolve().then(fn);
+        function getLocalPrismColor(input) {
+            const prism = window.PrismAssist;
+            const intent = prism?.parseColorRequest?.(input);
+            if (!intent || typeof prism.pickColor !== 'function') return null;
+            const color = prism.pickColor(input, intent.purpose);
+            const suffix = color.purpose ? ' for ' + color.purpose : '';
+            return {
+                handled: true,
+                capability: 'color.pick',
+                mode: 'lightweight-local',
+                result: color,
+                reply: 'I picked ' + color.name + ' (' + color.hex + ')' + suffix + '.'
+            };
+        }
         async function requestPrismAssistance(input) {
             if (typeof window.PrismAssist?.assist !== 'function') return null;
             try {
@@ -1956,6 +1970,12 @@
             let name = command.toLowerCase().replace(/[’‘]/g, "'").replace(/[.!?]+$/, '').replace(/\s+/g, ' ');
             const opening = typeof openWordTool === 'function' && openWordTool(command);
             if (opening) { await opening; return; }
+            const localColor = getLocalPrismColor(command);
+            if (localColor?.handled) {
+                displayReply(localColor.reply);
+                commandStatus.textContent = 'PRISM · ' + localColor.mode;
+                return;
+            }
             const assistance = await requestPrismAssistance(command);
             if (assistance?.handled) {
                 displayReply(assistance.reply);
