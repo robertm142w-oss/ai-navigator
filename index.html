@@ -389,6 +389,7 @@
         <section class="surface word-reply-shell" id="reply-panel" aria-labelledby="reply-heading" hidden>
             <h2 id="reply-heading">Assistant</h2>
             <div id="aiStatus" role="status">Ready for a command.</div>
+            <button type="button" id="retryLocalAI" hidden>Retry local AI</button>
             <div class="word-reply-scroll" id="assistant-reply-scroll" role="region"
                 aria-label="Assistant reply" aria-live="polite" tabindex="0">
                 <pre class="word-reply-text" id="response"></pre>
@@ -849,7 +850,7 @@
         // and local AI is paused on next launch instead of crashing again in a loop.
         const aiCrashMarkerKey = 'the-word-local-ai-in-progress-v1';
         const aiPausedKey = 'the-word-local-ai-paused-v1';
-        const aiPausedMessage = aiStore('get', aiPausedKey) === 'startup' ? 'AI paused after interrupted launches. Turn AI off and on to retry.' : 'Local AI is paused on this device because the app closed while the model was loading. Turn "Allow AI model download" off and on to try again, or try the smaller model.';
+        const aiPausedMessage = 'AI paused after interrupted launches. Use Retry local AI when ready.';
         function aiStore(action, key, value) {
             try { return action === 'get' ? localStorage.getItem(key) : action === 'set' ? localStorage.setItem(key, value) : localStorage.removeItem(key); } catch { return null; }
         }
@@ -907,6 +908,19 @@
                 inference.resolve(reply);
             }
         }
+
+        const retryLocalAIButton = document.getElementById('retryLocalAI');
+        retryLocalAIButton.addEventListener('click', () => {
+            if (!ownerEnable.checked) {
+                document.getElementById('aiStatus').textContent = 'Enable AI first to retry local reasoning.';
+                return;
+            }
+            if (!localAIPaused()) return;
+            aiStore('remove', aiPausedKey);
+            retryLocalAIButton.hidden = true;
+            document.getElementById('aiStatus').textContent = 'Retrying local AI after the previous interruption…';
+            void sendMessage({request: document.getElementById('aiPrompt').value});
+        });
 
         ownerEnable.onchange = event => {
             reportPreferenceSave();
@@ -974,13 +988,7 @@
 
         function isolatedAsk(role, task, progress) {
             if (!document.getElementById('ownerEnable').checked) return Promise.reject(new Error(cancelledMessage));
-            if (localAIPaused()) {
-                // A new, explicit owner request is the retry approval. Do not force an
-                // unrelated settings toggle; if the model crashes again, the in-progress
-                // marker will pause it on the next launch.
-                aiStore('remove', aiPausedKey);
-                document.getElementById('aiStatus').textContent = 'Retrying local AI after the previous interruption…';
-            }
+            if (localAIPaused()) return Promise.reject(new Error(aiPausedMessage));
             if (!offlineReasoning.checked) return Promise.reject(new Error('Offline Reasoning is off in Permissions & controls.'));
             if (offlineWithoutModel() || (!onlineFunctions.checked && (!aiWorker || aiWorkerDtype !== (compactModel.checked ? 'q8' : 'q4')))) return Promise.reject(new Error(offlineHelp));
             return new Promise((resolve, reject) => {
@@ -1409,8 +1417,11 @@
                 if (error.message === cancelledMessage) {
                     aiStatus.textContent = document.getElementById('ownerEnable').checked ? 'Local AI stopped.' : 'Local AI is off.';
                     output.textContent = cancelledMessage;
-                } else if (error.message !== aiPausedMessage &&
-                    (offlineWithoutModel() || /network|failed to fetch|download|importing a module/i.test(error.message))) {
+                } else if (error.message === aiPausedMessage) {
+                    aiStatus.textContent = 'Local AI paused after an interrupted launch.';
+                    output.textContent = 'The previous model run was interrupted. Your other local tools still work. Tap Retry local AI when you are ready; no settings toggle is needed.';
+                    retryLocalAIButton.hidden = false;
+                } else if (offlineWithoutModel() || /network|failed to fetch|download|importing a module/i.test(error.message)) {
                     aiStatus.textContent = 'Model unavailable';
                     output.textContent = offlineHelp;
                 } else {
@@ -2999,10 +3010,8 @@
                 window.requestAnimationFrame(() => window.requestAnimationFrame(() => {
                     wordSafeCall('Android startup readiness',()=>deviceTools.uiReady(),10000).then(({recovering}) => {
                         if (recovering && !currentInference && !localAIPaused()) {
-                            // A native activity recovery alone is not proof that model
-                            // inference caused the interruption. The persistent inference
-                            // marker above is the specific signal that warrants an AI pause.
-                            commandStatus.textContent = 'The app recovered from an interruption. Local tools are ready; AI will retry only when requested.';
+                            aiStore('set', aiPausedKey, 'startup');
+                            commandStatus.textContent = 'AI paused after interrupted launches. Use Retry local AI when ready.';
                         }
                     }).catch(() => {});
                 }));
