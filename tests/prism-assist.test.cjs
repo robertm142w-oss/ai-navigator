@@ -105,3 +105,15 @@ test('Android web preparation explicitly copies the PRISM assistance module',()=
   const prepare=fs.readFileSync('scripts/prepare-web.cjs','utf8');
   assert.ok(prepare.includes("'prism-assist.js'"));
 });
+
+test('Android low-memory profile selects the smaller model by default and releases it sooner',()=>{
+  const html=fs.readFileSync('index.html','utf8');
+  const native=fs.readFileSync('android-localai/android/WordLocalAiPlugin.kt','utf8');
+  assert.ok(native.includes('fun deviceMemoryProfile(call: PluginCall)'));
+  assert.ok(native.includes('put("totalMemMb"'));
+  assert.ok(html.includes('nativeAi.deviceMemoryProfile()'));
+  assert.ok(html.includes('totalMb <= 6144'));
+  assert.ok(html.includes("compactModel.checked = true"));
+  assert.ok(html.includes("modelIdleTimeoutMs = 8000"));
+  assert.ok(html.includes("the-word-compact-model-user-choice-v1"));
+});
