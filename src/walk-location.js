@@ -114,6 +114,9 @@
         function stop() { location.stop(); compass.stop(); }
         return {
             start() { compass.start(); return location.start('walk'); },
+            // Manual start keeps compass guidance available without requesting GPS permission.
+            // The user supplies the starting coordinates explicitly.
+            startManual() { compass.start(); location.stop(); return true; },
             stop,
             setManualStart: p => location.setManualStart(p),
             get tracker() { return tracker; },
