@@ -18,7 +18,7 @@ fs.mkdirSync(assets, {recursive:true});
 fs.copyFileSync(path.join(root, 'assets', 'compass-emblem.webp'), path.join(assets, 'compass-emblem.webp'));
 const modules = path.join(target, 'src');
 fs.mkdirSync(modules, {recursive:true});
-for (const file of ['word-safety.js', 'commander-workflow.js', 'device-pairing.js', 'lesson-sharing.js', 'voice-face.js', 'the-mouth.js', 'pattern-engine.js', 'spatial-gesture-engine.js', 'orb-stage.js', 'walk-core.js', 'walk-location.js', 'walk-ui.js']) {
+for (const file of ['word-safety.js', 'prism-assist.js', 'commander-workflow.js', 'device-pairing.js', 'lesson-sharing.js', 'voice-face.js', 'the-mouth.js', 'pattern-engine.js', 'spatial-gesture-engine.js', 'orb-stage.js', 'walk-core.js', 'walk-location.js', 'walk-ui.js']) {
   fs.copyFileSync(path.join(root, 'src', file), path.join(modules, file));
 }
 // The reasoning engine's Python source, run in the app by Pyodide (src/pattern-engine.js).
