@@ -25,7 +25,7 @@ The Node test suite checks a Sun–Earth-like circular orbit, energy drift, mome
 Run:
 
 ```bash
-node --test tests/toy-universe-stage-one.test.cjs
+node --test tests/toy-universe-stage-one.test.mjs
 ```
 
 ## Next Stage One deliverable
