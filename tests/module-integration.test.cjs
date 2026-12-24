@@ -27,7 +27,8 @@ test('PRISM visualizer assets are local; movie source still contains original ed
  const prism=read('www/tools/prism.html');assert.match(prism,/vendor\/three\.min\.js/);assert.match(prism,/vendor\/prism-tailwind\.css/);
  assert.doesNotMatch(prism,/<script[^>]+src=["']https?:/);
  const movie=read('www/tools/unified/movie-workspace.js');
- assert.match(read('www/tools/movie-maker.html'),/mountMovieWorkspace/);\n assert.match(read('www/tools/animation-maker.html'),/mountMovieWorkspace/);
+ assert.match(read('www/tools/movie-maker.html'),/mountMovieWorkspace/);
+ assert.match(read('www/tools/animation-maker.html'),/mountMovieWorkspace/);
  for(const marker of ['id=\\"files\\"','id=\\"audioFile\\"','function saveMovie','MediaRecorder','plugins.Filesystem.writeFile','plugins.Share.share'])assert.ok(movie.includes(marker));
 });
 test('native calculator adapter and existing signing gate are packaged',()=>{
