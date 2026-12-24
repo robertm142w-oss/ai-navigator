@@ -20,7 +20,7 @@ function element() {
   };
 }
 
-function launch(storage, navigator = {}) {
+function launch(storage, navigator = {}, plugins = {}) {
   const elements = new Map();
   const workers = [];
   const get = id => {
@@ -29,7 +29,7 @@ function launch(storage, navigator = {}) {
   };
   const env = vm.createContext({
     document: { getElementById: get, createElement: element, body: element() },
-    window: { addEventListener() {}, Capacitor: { Plugins: {} } },
+    window: { addEventListener() {}, Capacitor: { Plugins: plugins } },
     localStorage: {
       getItem: key => storage.get(key) ?? null,
       setItem: (key, val) => storage.set(key, String(val)),
@@ -173,4 +173,30 @@ test('download failures leave local help and release the controls', async () => 
   await pending;
   assert.match(app.get('response').textContent,/Offline tools/);
   assert.equal(app.get('aiSend').disabled,false);
+});
+
+test('4-bit is the default low-memory model and uses the smaller dtype', () => {
+  const app = launch(new Map());
+  assert.equal(app.get('compact-model').checked, true);
+  assert.equal(vm.runInContext('selectedModelDtype()', app.env), 'q4');
+});
+
+test('the adaptive 4 GB device profile selects q4 instead of q8', async () => {
+  const app = launch(new Map(), {}, {
+    WordLocalAi: {
+      deviceMemoryProfile: async () => ({
+        lowRamDevice: true, totalMemMb: 4096, availableMemMb: 1100
+      })
+    }
+  });
+  await vm.runInContext('applyAdaptiveLocalAiProfile()', app.env);
+  assert.equal(app.get('compact-model').checked, true);
+  assert.equal(vm.runInContext('selectedModelDtype()', app.env), 'q4');
+  assert.match(app.get('aiStatus').textContent, /4-bit local model/);
+});
+
+test('unchecking the 4-bit preference selects q8 only by explicit choice', () => {
+  const app = launch(new Map());
+  app.get('compact-model').checked = false;
+  assert.equal(vm.runInContext('selectedModelDtype()', app.env), 'q8');
 });
