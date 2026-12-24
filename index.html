@@ -38,6 +38,19 @@
     <pre id="response" style="white-space:pre-wrap;text-align:left;overflow-wrap:anywhere"></pre>
     <div id="aiStatus" role="status">AI ready to receive a prompt. No sensors required.</div>
     <div id="status" role="status">Navigation idle — tap Start Navigation to enable sensors.</div>
+    <details class="controls" style="margin: 16px auto; text-align: left;">
+        <summary>Radio Lab</summary>
+        <p>Analyze exported radio readings on this device. Readings stay here until you download them.</p>
+        <button type="button" id="radio-sample">Load simulated readings</button>
+        <label for="radio-input">Radio readings (JSON or JSON lines)</label>
+        <textarea id="radio-input" rows="5" maxlength="262144" style="width: 100%; box-sizing: border-box;"></textarea>
+        <button type="button" id="radio-analyze">Analyze readings</button>
+        <p id="radio-status" role="status"></p>
+        <pre id="radio-result" style="white-space: pre-wrap; overflow-wrap: anywhere;"></pre>
+        <button type="button" id="radio-download" disabled>Download analysis</button>
+        <p><a href="https://the-word-tester.moonlitblock8.chatgpt.site/opt-in" style="color: #00e5ff;">Share a test result</a></p>
+    </details>
+    <script src="radio-lab.js" defer></script>
     <script>
         let target = { lat: 0, lon: 0 }, currentPos = null, heading = 0, useMetric = true, lastSensorUpdate = Date.now(), wakeLock = null;
         const arrowContainer = document.getElementById('arrow-container'), statusDiv = document.getElementById('status'), staleWarning = document.getElementById('stale-warning');
