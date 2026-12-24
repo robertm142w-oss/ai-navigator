@@ -390,6 +390,7 @@
             <h2 id="reply-heading">Assistant</h2>
             <div id="aiStatus" role="status">Ready for a command.</div>
             <button type="button" id="retryLocalAI" hidden>Retry local AI</button>
+            <button type="button" id="clearChatRecovery">Clear saved chat</button>
             <div class="word-reply-scroll" id="assistant-reply-scroll" role="region"
                 aria-label="Assistant reply" aria-live="polite" tabindex="0">
                 <pre class="word-reply-text" id="response"></pre>
@@ -914,6 +915,42 @@
         }
 
         const retryLocalAIButton = document.getElementById('retryLocalAI');
+        const chatRecoveryKey = 'the-word-chat-recovery-v1';
+        const clearChatRecoveryButton = document.getElementById('clearChatRecovery');
+        function persistChatRecovery(prompt, status) {
+            try {
+                localStorage.setItem(chatRecoveryKey, JSON.stringify({
+                    version: 1, prompt: String(prompt || '').slice(0, 4000),
+                    response: String(document.getElementById('response')?.textContent || '').slice(0, 12000),
+                    status, updatedAt: Date.now()
+                }));
+            } catch {}
+        }
+        function restoreChatRecovery() {
+            try {
+                const saved = JSON.parse(localStorage.getItem(chatRecoveryKey) || 'null');
+                if (!saved || saved.version !== 1) return;
+                const prompt = document.getElementById('aiPrompt');
+                const output = document.getElementById('response');
+                const status = document.getElementById('aiStatus');
+                if (prompt && !prompt.value.trim()) prompt.value = String(saved.prompt || '').slice(0, 4000);
+                if (output && !output.textContent.trim()) output.textContent = String(saved.response || '').slice(0, 12000);
+                if (saved.status === 'working' || saved.status === 'interrupted') {
+                    if (localAIPaused()) {
+                        status.textContent = 'Previous AI request interrupted. Your prompt was restored; tap Retry local AI.';
+                        retryLocalAIButton.hidden = false;
+                    } else status.textContent = 'Previous AI request did not finish. Your prompt was restored; tap Send to retry.';
+                } else if (saved.status === 'complete') status.textContent = 'Previous reply restored from this device.';
+                else if (saved.status === 'error') status.textContent = 'Previous request failed. Your prompt and reply were restored.';
+            } catch {}
+        }
+        clearChatRecoveryButton.addEventListener('click', () => {
+            try { localStorage.removeItem(chatRecoveryKey); } catch {}
+            document.getElementById('aiPrompt').value = '';
+            document.getElementById('response').textContent = '';
+            document.getElementById('aiStatus').textContent = 'Saved chat cleared.';
+            retryLocalAIButton.hidden = true;
+        });
         retryLocalAIButton.addEventListener('click', () => {
             if (!ownerEnable.checked) {
                 document.getElementById('aiStatus').textContent = 'Enable AI first to retry local reasoning.';
@@ -1402,6 +1439,7 @@
                 output.textContent = offlineHelp;
                 return;
             }
+            persistChatRecovery(prompt, 'working');
             aiStatus.textContent = 'AI working…';
             button.disabled = true;
             compactModel.disabled = true;
@@ -1409,6 +1447,7 @@
             try {
                 if (options.resume || options.proposal || document.getElementById('teamMode')?.checked) {
                     await runProposal(prompt, options.resume, output, aiStatus);
+                    persistChatRecovery(prompt, 'complete');
                     return;
                 }
                 output.textContent = await isolatedAsk(
@@ -1417,6 +1456,7 @@
                     update => { aiStatus.textContent = inferenceMessage('Assistant', update); }
                 );
                 aiStatus.textContent = 'AI response complete.';
+                persistChatRecovery(prompt, 'complete');
             } catch (error) {
                 if (error.message === cancelledMessage) {
                     aiStatus.textContent = document.getElementById('ownerEnable').checked ? 'Local AI stopped.' : 'Local AI is off.';
@@ -1432,12 +1472,14 @@
                     aiStatus.textContent = 'Local AI failed.';
                     output.textContent = String(error?.message || error) + (error?.message === aiPausedMessage ? '' : '\nCheck your connection for the first model download and try again.');
                 }
+                persistChatRecovery(prompt, error.message === aiPausedMessage ? 'interrupted' : 'error');
             } finally {
                 lastAIRequestMs = Date.now() - startedAt;
                 button.disabled = false;
                 compactModel.disabled = false;
             }
         }
+        restoreChatRecovery();
         const commandInput = document.getElementById('aiPrompt');
         const wordSafeCall = (label, fn, ms=15000, options={}) => window.WordSafety ? window.WordSafety.call(label,fn,ms,options) : Promise.resolve().then(fn);
         function getLocalPrismColor(input) {
