@@ -67,3 +67,10 @@ test('movie workspace unloads inactive video decoders and cancels stale media lo
  assert.match(movie,/currentVideo\.removeAttribute\('src'\)/);
  assert.match(movie,/removeEventListener\('abort',aborted\)/);
 });
+
+test('unified movie workspace module parses as JavaScript',()=>{
+ const {spawnSync}=require('node:child_process');
+ const movie=read('www/tools/unified/movie-workspace.js');
+ const checked=spawnSync(process.execPath,['--input-type=module','--check'],{input:movie,encoding:'utf8'});
+ assert.equal(checked.status,0,checked.stderr||checked.stdout||'Movie workspace syntax check failed.');
+});
