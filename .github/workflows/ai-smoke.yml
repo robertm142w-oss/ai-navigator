@@ -17,6 +17,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: node tests/ai-smoke.cjs
+      - run: node --test tests/local-ai-crash-guard.test.cjs
       - run: node --test tests/word-reasoning-bridge.test.cjs
       - run: node --test tests/pattern-engine.test.cjs
       - run: node --test tests/prism-assist.test.cjs
