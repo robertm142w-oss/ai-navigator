@@ -377,7 +377,7 @@
         <nav aria-label="The Word tools" class="word-tools" style="display:flex;gap:8px;overflow:auto;padding:10px 0;align-items:center;">
   <a href="index.html" aria-current="page">The Word</a>
   <a href="tools/movie-maker.html">Movie Maker</a>
-  <a href="animation">Animation Maker</a>
+  <a href=\"tools/animation-maker.html\">Animation Maker</a>
   <a href="tools/voice-studio/index.html">Voice Studio</a>
   <a href="render/index.html">Mouth renderer</a>
   <a href="tools/calculator.html">Calculator</a>
@@ -389,6 +389,7 @@
         <section class="surface word-reply-shell" id="reply-panel" aria-labelledby="reply-heading" hidden>
             <h2 id="reply-heading">Assistant</h2>
             <div id="aiStatus" role="status">Ready for a command.</div>
+            <button type="button" id="retryLocalAI" hidden>Retry local AI</button>
             <div class="word-reply-scroll" id="assistant-reply-scroll" role="region"
                 aria-label="Assistant reply" aria-live="polite" tabindex="0">
                 <pre class="word-reply-text" id="response"></pre>
@@ -624,6 +625,7 @@
         <p>Try “Hello,” “Open camera,” “Should I walk or drive?” or “Show diagnostics.” Say “Resume proposal” to continue the latest saved proposal.</p>
     </aside>
     <script src="src/word-safety.js"></script>
+    <script src="src/prism-assist.js"></script>
     <script src="src/voice-face.js"></script>
     <link rel="stylesheet" href="components/mouth/the-mouth.css">
     <link rel="stylesheet" href="render/opening.css">
@@ -809,6 +811,10 @@
         for (const field of [teamModeControl, compactModelControl]) {
             field.addEventListener('change', reportPreferenceSave);
         }
+        const compactModelChoiceKey = 'the-word-compact-model-user-choice-v1';
+        compactModelControl.addEventListener('change', event => {
+            aiStore('set', compactModelChoiceKey, event.target.checked ? 'true' : 'false');
+        });
         const proposalCheckpointKey = 'ai-navigator-proposals-v1';
         function readMemory() { try { const v = JSON.parse(localStorage.getItem(memoryKey) || '[]'); return Array.isArray(v) ? v.slice(-8) : []; } catch { return []; } }
         function saveMemory(entry) { try { localStorage.setItem(memoryKey, JSON.stringify([...readMemory(), entry].slice(-8))); return true; } catch { return false; } }
@@ -836,6 +842,7 @@
         const compactModel = compactModelControl;
         let currentInference;
         let modelIdleTimer;
+        let modelIdleTimeoutMs = 30000;
         let proposalRun;
         const cancelledMessage = 'AI stopped by owner.';
         // Crash guard: a marker is stored while the model loads or runs. If the app is killed
@@ -843,7 +850,7 @@
         // and local AI is paused on next launch instead of crashing again in a loop.
         const aiCrashMarkerKey = 'the-word-local-ai-in-progress-v1';
         const aiPausedKey = 'the-word-local-ai-paused-v1';
-        const aiPausedMessage = aiStore('get', aiPausedKey) === 'startup' ? 'AI paused after interrupted launches. Turn AI off and on to retry.' : 'Local AI is paused on this device because the app closed while the model was loading. Turn "Allow AI model download" off and on to try again, or try the smaller model.';
+        const aiPausedMessage = 'AI paused after interrupted launches. Use Retry local AI when ready.';
         function aiStore(action, key, value) {
             try { return action === 'get' ? localStorage.getItem(key) : action === 'set' ? localStorage.setItem(key, value) : localStorage.removeItem(key); } catch { return null; }
         }
@@ -853,6 +860,31 @@
             aiStore('remove', aiCrashMarkerKey);
         }
         function localAIPaused() { return Boolean(aiStore('get', aiPausedKey)); }
+        let adaptiveProfileLoaded = false;
+        async function applyAdaptiveLocalAiProfile() {
+            if (adaptiveProfileLoaded) return;
+            adaptiveProfileLoaded = true;
+            const nativeAi = window.Capacitor?.Plugins?.WordLocalAi;
+            if (typeof nativeAi?.deviceMemoryProfile !== 'function') return;
+            try {
+                const profile = await nativeAi.deviceMemoryProfile();
+                const totalMb = Number(profile?.totalMemMb);
+                const lowMemoryDevice = profile?.lowRamDevice === true ||
+                    (Number.isFinite(totalMb) && totalMb > 0 && totalMb <= 6144);
+                if (lowMemoryDevice) {
+                    modelIdleTimeoutMs = 8000;
+                    // Old builds persisted the checkbox even when it was never manually chosen.
+                    // Only a choice made after this adaptive setting was introduced overrides auto mode.
+                    if (aiStore('get', compactModelChoiceKey) === null) {
+                        compactModel.checked = true;
+                        reportPreferenceSave();
+                    }
+                    document.getElementById('aiStatus').textContent = 'PRISM · adaptive local AI: lower-memory model selected for this device.';
+                }
+            } catch (error) {
+                console.warn('Adaptive local AI profile unavailable:', error);
+            }
+        }
         if (localAIPaused()) document.getElementById('aiStatus').textContent = aiPausedMessage;
 
         function resetInference(error) {
@@ -872,10 +904,23 @@
             aiStore('remove', aiCrashMarkerKey);
             if (error) inference.reject(error);
             else {
-                modelIdleTimer = setTimeout(() => resetInference(), 30000);
+                modelIdleTimer = setTimeout(() => resetInference(), modelIdleTimeoutMs);
                 inference.resolve(reply);
             }
         }
+
+        const retryLocalAIButton = document.getElementById('retryLocalAI');
+        retryLocalAIButton.addEventListener('click', () => {
+            if (!ownerEnable.checked) {
+                document.getElementById('aiStatus').textContent = 'Enable AI first to retry local reasoning.';
+                return;
+            }
+            if (!localAIPaused()) return;
+            aiStore('remove', aiPausedKey);
+            retryLocalAIButton.hidden = true;
+            document.getElementById('aiStatus').textContent = 'Retrying local AI after the previous interruption…';
+            void sendMessage({request: document.getElementById('aiPrompt').value});
+        });
 
         ownerEnable.onchange = event => {
             reportPreferenceSave();
@@ -1253,7 +1298,7 @@
         function openWordTool(prompt) {
                 const toolCommand = prompt.toLowerCase().replace(/[.!?]+$/, '').trim();
                 const toolRoutes = {
-                    'animation maker': 'animation', 'movie maker': 'tools/movie-maker.html', 'video editor': 'tools/movie-maker.html',
+                    'animation maker': 'tools/animation-maker.html', 'movie maker': 'tools/movie-maker.html', 'video editor': 'tools/movie-maker.html',
                     'mouth renderer': 'render/index.html', 'mouth animation': 'render/index.html',
                     'voice renderer': 'render/index.html', 'voice studio': 'tools/voice-studio/index.html', 'voice changer': 'tools/voice-studio/index.html', 'audio editor': 'tools/voice-studio/index.html', 'calculator': 'tools/calculator.html',
                     'prism': 'tools/prism.html', 'prism visualizer': 'tools/prism.html',
@@ -1291,6 +1336,16 @@
                 const opening = openWordTool(prompt);
                 if (opening) { await opening; return; }
                 if (window.WordSafety?.isUnwiredLaunch(prompt)) { output.textContent = window.WordSafety.FALLBACK; window.WordSafety.notice(); return; }
+                const localColor = getLocalPrismColor(prompt);
+                if (localColor?.handled) {
+                    if (localColor.capability === 'tool.open') {
+                        const openingTool = openWordTool('open ' + localColor.tool);
+                        if (openingTool) { await openingTool; aiStatus.textContent = 'PRISM · local tool routing'; return true; }
+                    }
+                    output.textContent = localColor.reply;
+                    aiStatus.textContent = 'PRISM · ' + localColor.mode;
+                    return true;
+                }
                 const prismCalculation = /^prism calculate\s+(.+)$/i.exec(prompt);
                 if (prismCalculation) {
                     const calculator = window.Capacitor?.Plugins?.PrismMath;
@@ -1332,6 +1387,9 @@
                     return true;
                 }
             }
+            const hasNativeMemoryProfile = typeof window.Capacitor?.Plugins?.WordLocalAi?.deviceMemoryProfile === 'function';
+            if (hasNativeMemoryProfile) await applyAdaptiveLocalAiProfile();
+            else applyAdaptiveLocalAiProfile();
             if (!offlineReasoning.checked) { aiStatus.textContent = 'Offline Reasoning is off in Permissions & controls.'; return; }
             if (!onlineFunctions.checked && (!aiWorker || aiWorkerDtype !== (compactModel.checked ? 'q8' : 'q4'))) { aiStatus.textContent = 'Online Functions is off, so the model cannot download.'; return; }
             if (!document.getElementById('ownerEnable').checked) { aiStatus.textContent = 'Enable AI first to permit model downloads.'; return; }
@@ -1359,8 +1417,11 @@
                 if (error.message === cancelledMessage) {
                     aiStatus.textContent = document.getElementById('ownerEnable').checked ? 'Local AI stopped.' : 'Local AI is off.';
                     output.textContent = cancelledMessage;
-                } else if (error.message !== aiPausedMessage &&
-                    (offlineWithoutModel() || /network|failed to fetch|download|importing a module/i.test(error.message))) {
+                } else if (error.message === aiPausedMessage) {
+                    aiStatus.textContent = 'Local AI paused after an interrupted launch.';
+                    output.textContent = 'The previous model run was interrupted. Your other local tools still work. Tap Retry local AI when you are ready; no settings toggle is needed.';
+                    retryLocalAIButton.hidden = false;
+                } else if (offlineWithoutModel() || /network|failed to fetch|download|importing a module/i.test(error.message)) {
                     aiStatus.textContent = 'Model unavailable';
                     output.textContent = offlineHelp;
                 } else {
@@ -1375,6 +1436,29 @@
         }
         const commandInput = document.getElementById('aiPrompt');
         const wordSafeCall = (label, fn, ms=15000, options={}) => window.WordSafety ? window.WordSafety.call(label,fn,ms,options) : Promise.resolve().then(fn);
+        function getLocalPrismColor(input) {
+            const prism = window.PrismAssist;
+            const intent = prism?.parseColorRequest?.(input);
+            if (intent && typeof prism.pickColor === 'function') {
+                const color = prism.pickColor(input, intent.purpose, intent.style);
+                const suffix = color.purpose ? ' for ' + color.purpose : '';
+                return {handled:true,capability:'color.pick',mode:'lightweight-local',result:color,
+                    reply:'I picked ' + color.name + ' (' + color.hex + ')' + suffix + '.'};
+            }
+            const tool = prism?.parseToolRequest?.(input);
+            if (tool) return {handled:true,capability:'tool.open',mode:'lightweight-local',result:tool,tool:tool.tool,reply:'Opening Movie Maker.'};
+            return null;
+        }
+        async function requestPrismAssistance(input) {
+            if (typeof window.PrismAssist?.assist !== 'function') return null;
+            try {
+                return await wordSafeCall('PRISM assistance',
+                    () => window.PrismAssist.assist({caller: 'the-word', input}), 15000);
+            } catch (error) {
+                window.WordSafety?.report(error);
+                return null;
+            }
+        }
         const wordVoiceStop = () => wordSafeCall('Stop voice',()=>voice?.stop?.(),5000);
         const wordListen = () => wordSafeCall('Listen',()=>voice.listen(),45000,{onTimeout:wordVoiceStop});
         const commandButton = document.getElementById('aiSend');
@@ -1939,6 +2023,18 @@
             let name = command.toLowerCase().replace(/[’‘]/g, "'").replace(/[.!?]+$/, '').replace(/\s+/g, ' ');
             const opening = typeof openWordTool === 'function' && openWordTool(command);
             if (opening) { await opening; return; }
+            const localColor = getLocalPrismColor(command);
+            if (localColor?.handled) {
+                displayReply(localColor.reply);
+                commandStatus.textContent = 'PRISM · ' + localColor.mode;
+                return;
+            }
+            const assistance = await requestPrismAssistance(command);
+            if (assistance?.handled) {
+                displayReply(assistance.reply);
+                commandStatus.textContent = 'PRISM · ' + assistance.mode;
+                return;
+            }
             if (/^i(?:'m| am) flyin(?:g|')?$/.test(name)) {
                 displayReply('Are you traveling by plane, or do you mean something else?');
                 return;
@@ -2915,7 +3011,7 @@
                     wordSafeCall('Android startup readiness',()=>deviceTools.uiReady(),10000).then(({recovering}) => {
                         if (recovering && !currentInference && !localAIPaused()) {
                             aiStore('set', aiPausedKey, 'startup');
-                            commandStatus.textContent = 'AI paused after interrupted launches. Turn AI off and on to retry.';
+                            commandStatus.textContent = 'AI paused after interrupted launches. Use Retry local AI when ready.';
                         }
                     }).catch(() => {});
                 }));
