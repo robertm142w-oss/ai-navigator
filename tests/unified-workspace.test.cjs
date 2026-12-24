@@ -53,3 +53,10 @@ test('unified movie workspace saves and restores timeline projects locally',()=>
  assert.match(movie,/id="saveProject"/);
  assert.match(movie,/id="openProject"/);
 });
+
+test('movie autosave includes soundtrack bytes and flushes on backgrounding',()=>{
+ const movie=read('www/tools/unified/movie-workspace.js');
+ assert.match(movie,/clips\.reduce\(\(sum,c\)=>sum\+c\.bytes,0\)\+\(audioBlob\?\.size\|\|0\)/);
+ assert.match(movie,/addEventListener\('pagehide'/);
+ assert.match(movie,/if\(dirty\)void saveProject\(\)/);
+});
