@@ -5,12 +5,12 @@ on:
     branches: [codex/prism-toy-universe-stage-one]
     paths:
       - 'prism-lab/**'
-      - 'tests/toy-universe-stage-one.test.cjs'
+      - 'tests/toy-universe-stage-one.test.mjs'
       - '.github/workflows/toy-universe-stage-one.yml'
   pull_request:
     paths:
       - 'prism-lab/**'
-      - 'tests/toy-universe-stage-one.test.cjs'
+      - 'tests/toy-universe-stage-one.test.mjs'
       - '.github/workflows/toy-universe-stage-one.yml'
   workflow_dispatch:
 
@@ -26,4 +26,4 @@ jobs:
         with:
           node-version: 22
       - name: Run Stage One physics regression tests
-        run: node --test tests/toy-universe-stage-one.test.cjs
+        run: node --test tests/toy-universe-stage-one.test.mjs
