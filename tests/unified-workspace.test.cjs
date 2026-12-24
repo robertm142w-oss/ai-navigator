@@ -60,3 +60,10 @@ test('movie autosave includes soundtrack bytes and flushes on backgrounding',()=
  assert.match(movie,/addEventListener\('pagehide'/);
  assert.match(movie,/if\(dirty\)void saveProject\(\)/);
 });
+
+test('movie workspace unloads inactive video decoders and cancels stale media loads',()=>{
+ const movie=read('www/tools/unified/movie-workspace.js');
+ assert.match(movie,/c\.kind==='video'&&c\.el!==currentVideo/);
+ assert.match(movie,/currentVideo\.removeAttribute\('src'\)/);
+ assert.match(movie,/removeEventListener\('abort',aborted\)/);
+});
