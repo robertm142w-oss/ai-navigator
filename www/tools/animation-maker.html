@@ -9,5 +9,6 @@ const movie=mountMovieWorkspace(document.querySelector('#workspace').attachShado
  getAudioContext:()=>context??=new (window.AudioContext||window.webkitAudioContext)(),
  onVoice:()=>{if(!movie.hasTimeline()||confirm('Open Voice Studio? Your current timeline is not saved.'))location.assign('voice-studio/index.html');}
 });
-movie.setAnimationMode();\ndocument.querySelector('#wordBack').onclick=e=>{if(!movie.canLeave()||(movie.hasTimeline()&&!confirm('Return to The Word? Your current timeline is not saved.')))e.preventDefault();else movie.suspend();};
+movie.setAnimationMode();
+document.querySelector('#wordBack').onclick=e=>{if(!movie.canLeave()||(movie.hasTimeline()&&!confirm('Return to The Word? Your current timeline is not saved.')))e.preventDefault();else movie.suspend();};
 </script></body></html>
