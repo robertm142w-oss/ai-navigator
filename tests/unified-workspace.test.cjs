@@ -36,3 +36,9 @@ test('voice context is shared lazily and never closed by module disposal',async(
  const e=new VoiceEngine({getAudioContext:()=>{called++;return ctx}});
  assert.equal(called,0);assert.equal(e.getContext(),ctx);e.dispose();assert.equal(closed,0);
 });
+
+test('unified movie export keeps 720p within the 32 MB device memory budget',()=>{
+ const movie=read('www/tools/unified/movie-workspace.js');
+ assert.match(movie,/maxDuration=Number\(\$\('quality'\)\.value\)===720\?100:180/);
+ assert.match(movie,/bytes>MEDIA_LIMITS\.exportBytes/);
+});
