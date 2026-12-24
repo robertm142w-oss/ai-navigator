@@ -871,8 +871,10 @@
             try {
                 const profile = await nativeAi.deviceMemoryProfile();
                 const totalMb = Number(profile?.totalMemMb);
-                const lowMemoryDevice = profile?.lowRamDevice === true ||
-                    (Number.isFinite(totalMb) && totalMb > 0 && totalMb <= 6144);
+                const availableMb = Number(profile?.availableMemMb);
+                const lowMemoryDevice = profile?.lowRamDevice === true || profile?.lowMemory === true ||
+                    (Number.isFinite(totalMb) && totalMb > 0 && totalMb <= 6144) ||
+                    (Number.isFinite(availableMb) && availableMb > 0 && availableMb <= 1536);
                 if (lowMemoryDevice) {
                     modelIdleTimeoutMs = 8000;
                     // q4 is the 4-bit model and uses less memory than q8. Preserve an explicit
