@@ -212,3 +212,37 @@ test('adaptive profile selects q4 when free RAM is low even on a larger device',
   await vm.runInContext('applyAdaptiveLocalAiProfile()', app.env);
   assert.equal(vm.runInContext('selectedModelDtype()', app.env), 'q4');
 });
+
+test('last AI request and reply survive a renderer restart and can be cleared', async () => {
+  const storage = new Map([[PAUSED, '{"dtype":"q4"}']]);
+  const first = launch(storage);
+  first.get('aiPrompt').value = 'Explain gravity';
+  const pending = first.env.sendMessage();
+  assert.equal(JSON.parse(storage.get('the-word-chat-recovery-v1')).status, 'working');
+  first.workers[0].onmessage({data:{reply:'Gravity attracts mass.'}});
+  await pending;
+  const saved = JSON.parse(storage.get('the-word-chat-recovery-v1'));
+  assert.equal(saved.prompt, 'Explain gravity');
+  assert.equal(saved.response, 'Gravity attracts mass.');
+  assert.equal(saved.status, 'complete');
+
+  const restarted = launch(storage);
+  assert.equal(restarted.get('aiPrompt').value, 'Explain gravity');
+  assert.equal(restarted.get('response').textContent, 'Gravity attracts mass.');
+  assert.match(restarted.get('aiStatus').textContent, /restored/);
+
+  restarted.get('clearChatRecovery').events.click();
+  assert.ok(!storage.has('the-word-chat-recovery-v1'));
+  assert.equal(restarted.get('aiPrompt').value, '');
+  assert.equal(restarted.get('response').textContent, '');
+});
+test('interrupted AI prompt is restored with the retry action visible', () => {
+  const storage = new Map([
+    [PAUSED, '{"dtype":"q4"}'],
+    ['the-word-chat-recovery-v1', JSON.stringify({version:1,prompt:'Continue my request',response:'',status:'working',updatedAt:Date.now()})]
+  ]);
+  const app = launch(storage);
+  assert.equal(app.get('aiPrompt').value, 'Continue my request');
+  assert.equal(app.get('retryLocalAI').hidden, false);
+  assert.match(app.get('aiStatus').textContent, /prompt was restored/);
+});
