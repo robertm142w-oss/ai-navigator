@@ -1,0 +1,13 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><title>The Word — Animation workspace</title>
+<style>body{margin:0;background:#11141c;color:#eef2fb;font:15px system-ui}nav{padding:12px}a{color:#64d8f3}</style></head><body>
+<nav><a href="../index.html" id="wordBack">← The Word</a></nav><div id="workspace"></div>
+<script type="module">
+import {mountMovieWorkspace} from './unified/movie-workspace.js';
+let context;
+const movie=mountMovieWorkspace(document.querySelector('#workspace').attachShadow({mode:'open'}),{
+ getAudioContext:()=>context??=new (window.AudioContext||window.webkitAudioContext)(),
+ onVoice:()=>{if(!movie.hasTimeline()||confirm('Open Voice Studio? Your current timeline is not saved.'))location.assign('voice-studio/index.html');}
+});
+movie.setAnimationMode();\ndocument.querySelector('#wordBack').onclick=e=>{if(!movie.canLeave()||(movie.hasTimeline()&&!confirm('Return to The Word? Your current timeline is not saved.')))e.preventDefault();else movie.suspend();};
+</script></body></html>
