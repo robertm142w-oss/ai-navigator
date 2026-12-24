@@ -74,3 +74,9 @@ test('unified movie workspace module parses as JavaScript',()=>{
  const checked=spawnSync(process.execPath,['--input-type=module','--check'],{input:movie,encoding:'utf8'});
  assert.equal(checked.status,0,checked.stderr||checked.stdout||'Movie workspace syntax check failed.');
 });
+
+test('restoring a saved movie blocks concurrent user imports',()=>{
+ const movie=read('www/tools/unified/movie-workspace.js');
+ assert.match(movie,/restoringProject&&!fromRestore/);
+ assert.match(movie,/await addFiles\(\[file\],true\)/);
+});
