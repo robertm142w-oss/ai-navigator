@@ -147,12 +147,12 @@ async function test() {
     assert.ok(!storage.has('ai-navigator-team-v1'));
     owner.checked = false;
     // Explicit feature choices survive a normal WebView reload. The first-launch defaults
-    // stay conservative: local model consent and team mode are not silently enabled.
+    // stay conservative: local model consent and team mode are not silently enabled. The 4-bit model is the safe default.
     assert.equal(get('ownerEnable').checked, false);
     assert.equal(get('offline-reasoning').checked, true);
     assert.equal(get('online-functions').checked, true);
     assert.equal(get('teamMode').checked, false);
-    assert.equal(get('compact-model').checked, false);
+    assert.equal(get('compact-model').checked, true);
     change('ownerEnable', true);
     change('teamMode', true);
     change('compact-model', true);
