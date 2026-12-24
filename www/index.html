@@ -450,7 +450,7 @@
             <label class="check-label"><input type="checkbox" id="online-functions" checked> Online Functions</label>
             <p class="hint">Online Functions allows network features after you separately allow the download or service. It doesn’t grant Android permissions.</p>
             <label class="check-label"><input type="checkbox" id="teamMode"> Development team mode</label>
-            <label class="check-label"><input type="checkbox" id="compact-model"> Try smaller model download (experimental)</label>
+            <label class="check-label"><input type="checkbox" id="compact-model" checked> Use 4-bit model (lower RAM use)</label>
             <details id="reasoning-settings">
                 <summary>Reasoning engine (Python)</summary>
                 <p class="hint">Answers “Should I…?”, “Where is…?” and “What comes after…?” from the experiences you record, using five perspectives that each see them differently.</p>
@@ -782,7 +782,7 @@
         teamModeControl.checked = typeof storedFeaturePreferences.teamMode === 'boolean'
             ? storedFeaturePreferences.teamMode : teamModeControl.checked === true;
         compactModelControl.checked = typeof storedFeaturePreferences.compactModel === 'boolean'
-            ? storedFeaturePreferences.compactModel : compactModelControl.checked === true;
+            ? storedFeaturePreferences.compactModel : true;
         ownerEnable.checked = typeof storedFeaturePreferences.localAiConsent === 'boolean'
             ? storedFeaturePreferences.localAiConsent : ownerEnable.checked === true;
         function persistFeaturePreferences() {
@@ -840,6 +840,8 @@
         let aiWorker;
         let aiWorkerDtype;
         const compactModel = compactModelControl;
+        // Transformers.js q4 is the 4-bit, lower-memory model; q8 uses more memory.
+        function selectedModelDtype() { return compactModel.checked ? 'q4' : 'q8'; }
         let currentInference;
         let modelIdleTimer;
         let modelIdleTimeoutMs = 30000;
@@ -873,13 +875,13 @@
                     (Number.isFinite(totalMb) && totalMb > 0 && totalMb <= 6144);
                 if (lowMemoryDevice) {
                     modelIdleTimeoutMs = 8000;
-                    // Old builds persisted the checkbox even when it was never manually chosen.
-                    // Only a choice made after this adaptive setting was introduced overrides auto mode.
+                    // q4 is the 4-bit model and uses less memory than q8. Preserve an explicit
+                    // owner choice, but automatically select q4 when no choice has been recorded.
                     if (aiStore('get', compactModelChoiceKey) === null) {
                         compactModel.checked = true;
                         reportPreferenceSave();
                     }
-                    document.getElementById('aiStatus').textContent = 'PRISM · adaptive local AI: lower-memory model selected for this device.';
+                    document.getElementById('aiStatus').textContent = 'PRISM · RAM protection: 4-bit local model selected for this device.';
                 }
             } catch (error) {
                 console.warn('Adaptive local AI profile unavailable:', error);
@@ -983,21 +985,21 @@
         const offlineHelp = 'Offline tools available. Try “10 - 7”, “what time is it?”, “where am I?” or a saved lesson.';
         function offlineWithoutModel() {
             return typeof navigator !== 'undefined' && navigator.onLine === false &&
-                (!aiWorker || aiWorkerDtype !== (compactModel.checked ? 'q8' : 'q4'));
+                (!aiWorker || aiWorkerDtype !== (selectedModelDtype()));
         }
 
         function isolatedAsk(role, task, progress) {
             if (!document.getElementById('ownerEnable').checked) return Promise.reject(new Error(cancelledMessage));
             if (localAIPaused()) return Promise.reject(new Error(aiPausedMessage));
             if (!offlineReasoning.checked) return Promise.reject(new Error('Offline Reasoning is off in Permissions & controls.'));
-            if (offlineWithoutModel() || (!onlineFunctions.checked && (!aiWorker || aiWorkerDtype !== (compactModel.checked ? 'q8' : 'q4')))) return Promise.reject(new Error(offlineHelp));
+            if (offlineWithoutModel() || (!onlineFunctions.checked && (!aiWorker || aiWorkerDtype !== (selectedModelDtype())))) return Promise.reject(new Error(offlineHelp));
             return new Promise((resolve, reject) => {
                 if (currentInference) {
                     reject(new Error('Local AI is already working.'));
                     return;
                 }
                 clearTimeout(modelIdleTimer);
-                const dtype = compactModel.checked ? 'q8' : 'q4';
+                const dtype = selectedModelDtype();
                 if (aiWorker && aiWorkerDtype !== dtype) resetInference();
                 if (!aiWorker) {
                     aiWorker = createInferenceWorker(dtype);
@@ -1391,7 +1393,7 @@
             if (hasNativeMemoryProfile) await applyAdaptiveLocalAiProfile();
             else applyAdaptiveLocalAiProfile();
             if (!offlineReasoning.checked) { aiStatus.textContent = 'Offline Reasoning is off in Permissions & controls.'; return; }
-            if (!onlineFunctions.checked && (!aiWorker || aiWorkerDtype !== (compactModel.checked ? 'q8' : 'q4'))) { aiStatus.textContent = 'Online Functions is off, so the model cannot download.'; return; }
+            if (!onlineFunctions.checked && (!aiWorker || aiWorkerDtype !== (selectedModelDtype()))) { aiStatus.textContent = 'Online Functions is off, so the model cannot download.'; return; }
             if (!document.getElementById('ownerEnable').checked) { aiStatus.textContent = 'Enable AI first to permit model downloads.'; return; }
             if (!localAIPaused() && offlineWithoutModel()) {
                 aiStatus.textContent = 'Offline • Model unavailable';
