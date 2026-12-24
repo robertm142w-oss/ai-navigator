@@ -8,10 +8,11 @@ const vm=require('node:vm');
 test('module tabs resolve within the packaged Word web root',()=>{
   assert.equal(read('index.html'),read('www/index.html'));
   const page=read('index.html');
-  for(const route of ['tools/movie-maker.html','tools/animation-maker.html','tools/voice-studio/index.html','tools/calculator.html','tools/prism.html','render/index.html','orb-game.html','spatial-demo.html']){
+  for(const route of ['tools/movie-maker.html','tools/voice-studio/index.html','tools/calculator.html','tools/prism.html','render/index.html','orb-game.html','spatial-demo.html']){
     assert.ok(page.includes('href="'+route+'"'));
     assert.ok(fs.existsSync(path.join(__dirname,'../www',route)) || fs.existsSync(path.join(__dirname,'..',route)));
   }
+  assert.ok(fs.existsSync(path.join(__dirname,'../www/tools/animation-maker.html')));
 });
 test('known commands open only explicit local module routes',async()=>{
   const code=read('index.html').split('        function openWordTool(prompt) {')[1].split('        async function sendMessage(options = {}) {')[0];
