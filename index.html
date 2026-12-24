@@ -1439,6 +1439,7 @@
                 output.textContent = offlineHelp;
                 return;
             }
+            output.textContent = 'Working…';
             persistChatRecovery(prompt, 'working');
             aiStatus.textContent = 'AI working…';
             button.disabled = true;
