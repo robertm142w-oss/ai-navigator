@@ -50,8 +50,8 @@ test('unified movie workspace saves and restores timeline projects locally',()=>
  assert.match(movie,/restoreProjectRecord/);
  assert.match(movie,/autoSaveTimer=setTimeout/);
  assert.match(movie,/canLeave:.*dirty/);
- assert.match(movie,/id="saveProject"/);
- assert.match(movie,/id="openProject"/);
+ assert.match(movie,/id='saveProject'/);
+ assert.match(movie,/id='openProject'/);
 });
 
 test('movie autosave includes soundtrack bytes and flushes on backgrounding',()=>{
