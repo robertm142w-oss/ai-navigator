@@ -1,5 +1,5 @@
-const test = require('node:test');
-const assert = require('node:assert/strict');
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
 
 const {
   MODEL_ID, SPEED_OF_LIGHT_AU_PER_YEAR, createUniverse, stepUniverse,
