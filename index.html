@@ -447,6 +447,7 @@
             <h2 id="permissions-title">Permissions &amp; controls</h2>
             <p class="hint">Android asks for microphone, location, or camera access when you use a feature that needs it.</p>
             <h3 class="settings-group">AI processing</h3>
+            <button type="button" id="repair-open">Diagnose &amp; repair</button>
             <label class="check-label"><input type="checkbox" id="offline-reasoning" checked> Offline Reasoning</label>
             <label class="check-label"><input type="checkbox" id="online-functions" checked> Online Functions</label>
             <p class="hint">Online Functions allows network features after you separately allow the download or service. It doesn’t grant Android permissions.</p>
@@ -543,6 +544,18 @@
             <p class="hint" id="sge-reset-status" aria-live="polite"></p>
         </dialog>
 
+        <dialog class="surface" id="word-repair-panel" aria-labelledby="repair-title">
+            <h2 id="repair-title">The Word · Repair</h2>
+            <p class="hint">This checks memory conditions locally. It never changes code, account credentials, permissions or APK signatures. You approve every repair.</p>
+            <label class="check-label"><input id="repair-report-crash" type="checkbox"> I have observed repeated crashes while local AI starts</label>
+            <div class="actions">
+               <button type="button" id="repair-diagnose">Diagnose</button>
+               <button type="button" id="repair-apply" disabled>Apply tested repair</button>
+               <button type="button" id="repair-rollback">Restore previous behavior</button>
+            </div>
+            <pre id="repair-report" aria-live="polite"></pre>
+            <form method="dialog"><button type="submit">Close</button></form>
+        </dialog>
         <dialog class="surface" id="spatial-editor" aria-labelledby="spatial-editor-title">
             <h2 id="spatial-editor-title">Spatial commands</h2>
             <p class="hint">Pick where the orb is, how far away, and the gesture. Then choose what it does.</p>
@@ -626,6 +639,7 @@
         <p>Try “Hello,” “Open camera,” “Should I walk or drive?” or “Show diagnostics.” Say “Resume proposal” to continue the latest saved proposal.</p>
     </aside>
     <script src="src/word-safety.js"></script>
+    <script src="src/word-repair.js"></script>
     <script src="src/prism-assist.js"></script>
     <script src="src/voice-face.js"></script>
     <link rel="stylesheet" href="components/mouth/the-mouth.css">
@@ -863,6 +877,10 @@
             aiStore('remove', aiCrashMarkerKey);
         }
         function localAIPaused() { return Boolean(aiStore('get', aiPausedKey)); }
+        const repairHoldMessage = 'The owner-approved low-memory repair is holding heavy local AI. Use lightweight tools or restore previous behavior in Diagnose & repair.';
+        function repairPermits(capability) {
+            return !window.WordRepair || window.WordRepair.permits(window.WordRepair.read(localStorage), capability);
+        }
         let adaptiveProfileLoaded = false;
         async function applyAdaptiveLocalAiProfile() {
             if (adaptiveProfileLoaded) return;
@@ -956,6 +974,10 @@
                 document.getElementById('aiStatus').textContent = 'Enable AI first to retry local reasoning.';
                 return;
             }
+            if (!repairPermits('heavy-local-model')) {
+                document.getElementById('aiStatus').textContent = repairHoldMessage;
+                return;
+            }
             if (!localAIPaused()) return;
             aiStore('remove', aiPausedKey);
             retryLocalAIButton.hidden = true;
@@ -1029,6 +1051,7 @@
 
         function isolatedAsk(role, task, progress) {
             if (!document.getElementById('ownerEnable').checked) return Promise.reject(new Error(cancelledMessage));
+            if (!repairPermits('heavy-local-model')) return Promise.reject(new Error(repairHoldMessage));
             if (localAIPaused()) return Promise.reject(new Error(aiPausedMessage));
             if (!offlineReasoning.checked) return Promise.reject(new Error('Offline Reasoning is off in Permissions & controls.'));
             if (offlineWithoutModel() || (!onlineFunctions.checked && (!aiWorker || aiWorkerDtype !== (selectedModelDtype())))) return Promise.reject(new Error(offlineHelp));
@@ -1428,6 +1451,11 @@
                     return true;
                 }
             }
+            if (!repairPermits('heavy-local-model')) {
+                aiStatus.textContent = 'Low-memory repair active';
+                output.textContent = repairHoldMessage;
+                return;
+            }
             const hasNativeMemoryProfile = typeof window.Capacitor?.Plugins?.WordLocalAi?.deviceMemoryProfile === 'function';
             if (hasNativeMemoryProfile) await applyAdaptiveLocalAiProfile();
             else applyAdaptiveLocalAiProfile();
@@ -1817,7 +1845,7 @@
                 reasoningEngine = window.PatternEngine.createPatternEngine({
                     storage: localStorage,
                     settings: () => ({
-                        ...reasoningSettings(), deviceEnabled: offlineReasoning.checked,
+                        ...reasoningSettings(), deviceEnabled: offlineReasoning.checked && (!window.WordRepair || window.WordRepair.permits(window.WordRepair.read(localStorage), 'heavy-local-python')),
                         networkEnabled: onlineFunctions.checked
                     }),
                     loadScript: src => new Promise((resolve, reject) => {
@@ -2064,10 +2092,56 @@
                 commandStatus.textContent = 'That command could not be completed. You can continue using The Word.';
             }
         }
+        function openRepairPanel() {
+            const panel = document.getElementById('word-repair-panel');
+            if (!window.WordRepair || !panel?.showModal) { displayReply('Repair controls unavailable.'); return; }
+            const settings = document.getElementById('owner-settings');
+            if (settings?.open && typeof settings.close === 'function') settings.close();
+            if (!panel.open) panel.showModal();
+            document.getElementById('repair-apply').disabled = true;
+            const state=window.WordRepair.read(localStorage);
+            document.getElementById('repair-report').textContent=state.unreadable?'Repair profile unavailable; heavy processing held safely.':state.active?'Low-memory repair is active on this device.':'Run a diagnostic before approving a repair.';
+        }
+        document.getElementById('repair-open').addEventListener('click', openRepairPanel);
+        let repairEvidence=null, repairScanId=0;
+        document.getElementById('repair-report-crash').addEventListener('change',()=>{repairScanId++;repairEvidence=null;document.getElementById('repair-apply').disabled=true;});
+        document.getElementById('repair-diagnose').addEventListener('click',async()=>{
+            const report=document.getElementById('repair-report'), apply=document.getElementById('repair-apply');
+            if(!window.WordRepair){report.textContent='Repair engine unavailable.';return;}
+            const scan=++repairScanId;
+            repairEvidence=null;apply.disabled=true;report.textContent='Checking memory evidence…';
+            let profile={}, exit={};
+            try{profile=await wordSafeCall('Memory profile',()=>window.Capacitor?.Plugins?.WordLocalAi?.deviceMemoryProfile?.(),3000)||{};}catch{}
+            try{exit=await wordSafeCall('Process exit history',()=>deviceTools?.memoryStatus?.(),3000)||{};}catch{}
+            if(scan!==repairScanId)return;
+            repairEvidence={interrupted:localAIPaused(),lowMemory:profile.lowMemory===true||exit.lowMemory===true,
+                lowRamDevice:profile.lowRamDevice===true,totalMemMb:Number(profile.totalMemMb),
+                lastExitReason:exit.lastExitReason,ownerReportedCrash:document.getElementById('repair-report-crash').checked===true};
+            const diagnosis=window.WordRepair.diagnose(repairEvidence);
+            report.textContent=diagnosis.repairId?diagnosis.evidence.join('\n')+'\n\nProposed repair:\n'+diagnosis.description+'\n\nNo changes made. Approve only if you want this hold.':
+                'No matching memory fault detected. No change proposed.';
+            apply.disabled=!diagnosis.repairId || window.WordRepair.read(localStorage).active;
+        });
+        document.getElementById('repair-apply').addEventListener('click',()=>{
+            if(!window.WordRepair||!repairEvidence)return;
+            const outcome=window.WordRepair.apply(localStorage,repairEvidence,true);
+            const report=document.getElementById('repair-report');
+            report.textContent=outcome.reason+(outcome.checks?'\n'+outcome.checks.map(c=>(c.pass?'PASS: ':'FAIL: ')+c.name).join('\n'):'');
+            if(outcome.ok){resetInference(new Error(cancelledMessage));document.getElementById('repair-apply').disabled=true;}
+        });
+        document.getElementById('repair-rollback').addEventListener('click',()=>{
+            ++repairScanId;
+            if(!window.WordRepair)return;
+            const outcome=window.WordRepair.rollback(localStorage,true);
+            repairEvidence=null;document.getElementById('repair-apply').disabled=true;
+            document.getElementById('repair-report').textContent=outcome.ok?'Previous repair policy restored. Existing AI consent and crash guard still apply.':outcome.reason;
+        });
+
         async function dispatchCommand() {
             const command = commandInput.value.trim();
             if (!command) return;
             let name = command.toLowerCase().replace(/[’‘]/g, "'").replace(/[.!?]+$/, '').replace(/\s+/g, ' ');
+            if (/^(?:repair yourself|diagnose(?: my device)?|diagnose and repair|open repair|self repair)$/.test(name)) {openRepairPanel();return;}
             const opening = typeof openWordTool === 'function' && openWordTool(command);
             if (opening) { await opening; return; }
             const localColor = getLocalPrismColor(command);

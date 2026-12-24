@@ -41,6 +41,7 @@ function launch(storage, navigator = {}, plugins = {}) {
     setTimeout: () => 0,
     clearTimeout() {},
   });
+  new vm.Script(fs.readFileSync(__dirname + "/../src/word-repair.js","utf8")).runInContext(env);
   script.runInContext(env);
   get('ownerEnable').checked = true;
   return {
@@ -245,4 +246,25 @@ test('interrupted AI prompt is restored with the retry action visible', () => {
   assert.equal(app.get('aiPrompt').value, 'Continue my request');
   assert.equal(app.get('retryLocalAI').hidden, false);
   assert.match(app.get('aiStatus').textContent, /prompt was restored/);
+});
+
+test('owner-approved repair holds heavy inference at the actual app entry point and allows deterministic offline tools', async () => {
+  const storage = new Map();
+  const app = launch(storage);
+  const r = vm.runInContext("WordRepairForTest = window.WordRepair; WordRepairForTest.apply(localStorage,{interrupted:true},true)",app.env);
+  assert.equal(r.ok,true);
+  await assert.rejects(app.ask(), /low-memory repair/);
+  assert.equal(app.workers.length,0);
+  app.get('aiPrompt').value='What is five times five?';
+  await vm.runInContext('runCommand()',app.env);
+  assert.equal(app.get('response').textContent,'25');
+  assert.equal(app.workers.length,0);
+  const reopened=launch(storage);
+  await assert.rejects(reopened.ask(), /low-memory repair/);
+  assert.equal(reopened.workers.length,0);
+  assert.equal(vm.runInContext("window.WordRepair.rollback(localStorage,true).ok",reopened.env),true);
+  const pending=reopened.ask();
+  assert.equal(reopened.workers.length,1);
+  reopened.workers[0].onmessage({data:{reply:'restored'}});
+  assert.equal(await pending,'restored');
 });
