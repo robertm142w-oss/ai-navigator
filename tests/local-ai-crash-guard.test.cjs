@@ -214,7 +214,7 @@ test('adaptive profile selects q4 when free RAM is low even on a larger device',
 });
 
 test('last AI request and reply survive a renderer restart and can be cleared', async () => {
-  const storage = new Map([[PAUSED, '{"dtype":"q4"}']]);
+  const storage = new Map();
   const first = launch(storage);
   first.get('aiPrompt').value = 'Explain gravity';
   const pending = first.env.sendMessage();
