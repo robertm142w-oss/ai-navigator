@@ -200,3 +200,15 @@ test('unchecking the 4-bit preference selects q8 only by explicit choice', () =>
   app.get('compact-model').checked = false;
   assert.equal(vm.runInContext('selectedModelDtype()', app.env), 'q8');
 });
+
+test('adaptive profile selects q4 when free RAM is low even on a larger device', async () => {
+  const app = launch(new Map(), {}, {
+    WordLocalAi: {
+      deviceMemoryProfile: async () => ({
+        lowRamDevice: false, lowMemory: false, totalMemMb: 8192, availableMemMb: 900
+      })
+    }
+  });
+  await vm.runInContext('applyAdaptiveLocalAiProfile()', app.env);
+  assert.equal(vm.runInContext('selectedModelDtype()', app.env), 'q4');
+});
