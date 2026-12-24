@@ -237,13 +237,13 @@ async function test() {
     pause = false;
     compact.checked = false;
     await evaluate('sendMessage({request: "Hello"})');
-    assert.equal(evaluate('aiWorkerDtype'), 'q4');
+    assert.equal(evaluate('aiWorkerDtype'), 'q8');
     compact.checked = true;
     const compactRun = evaluate('sendMessage({request: "Hello again"})');
     assert.equal(compact.disabled, true);
     await compactRun;
     assert.equal(compact.disabled, false);
-    assert.equal(evaluate('aiWorkerDtype'), 'q8');
+    assert.equal(evaluate('aiWorkerDtype'), 'q4');
     assert.equal(peak, 1);
     disable();
     const callsBeforeConsent = calls.length;
