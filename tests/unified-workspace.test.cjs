@@ -23,7 +23,7 @@ test('media workspace mounts real shared controller and does not navigate away',
  assert.doesNotMatch(workspace,/<iframe|location\.assign|fetch\(/);
  assert.match(movie,/drawMotion\(ctx,canvas/);
  assert.match(movie,/finishExport\?\.\(\)/);
- assert.match(movie,/toDirectory:'DATA'/);
+ assert.match(movie,/toDirectory:'DATA'/);\n assert.match(movie,/id=\\\"fullscreen\\\"/);\n assert.match(movie,/id=\\\"audioTrack\\\"/);\n assert.match(movie,/id=\\\"captionTrack\\\"/);\n assert.match(movie,/function undo\(\)/);\n assert.match(movie,/function redo\(\)/);
 });
 test('voice context is shared lazily and never closed by module disposal',async()=>{
  const {VoiceEngine}=await import('../www/tools/voice-studio/src/voice-engine.js');
