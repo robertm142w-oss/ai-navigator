@@ -1,0 +1,29 @@
+name: PRISM Toy Universe Stage One
+
+on:
+  push:
+    branches: [codex/prism-toy-universe-stage-one]
+    paths:
+      - 'prism-lab/**'
+      - 'tests/toy-universe-stage-one.test.cjs'
+      - '.github/workflows/toy-universe-stage-one.yml'
+  pull_request:
+    paths:
+      - 'prism-lab/**'
+      - 'tests/toy-universe-stage-one.test.cjs'
+      - '.github/workflows/toy-universe-stage-one.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  physics-baseline:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Run Stage One physics regression tests
+        run: node --test tests/toy-universe-stage-one.test.cjs
