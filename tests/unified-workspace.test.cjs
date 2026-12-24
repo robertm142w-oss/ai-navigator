@@ -42,3 +42,14 @@ test('unified movie export keeps 720p within the 32 MB device memory budget',()=
  assert.match(movie,/maxDuration=Number\(\$\('quality'\)\.value\)===720\?100:180/);
  assert.match(movie,/bytes>MEDIA_LIMITS\.exportBytes/);
 });
+
+test('unified movie workspace saves and restores timeline projects locally',()=>{
+ const movie=read('www/tools/unified/movie-workspace.js');
+ assert.match(movie,/the-word-movie-workspace-v1/);
+ assert.match(movie,/clips:clips\.map\(c=>\(\{name:c\.name,kind:c\.kind,blob:c\.blob/);
+ assert.match(movie,/restoreProjectRecord/);
+ assert.match(movie,/autoSaveTimer=setTimeout/);
+ assert.match(movie,/canLeave:.*dirty/);
+ assert.match(movie,/id="saveProject"/);
+ assert.match(movie,/id="openProject"/);
+});
