@@ -88,15 +88,44 @@ test('app killed at 99-100% pauses local AI on the next launch instead of crashi
   assert.equal(second.workers.length, 0, 'no model load attempted while paused');
 });
 
-test('owner turning AI back on clears the pause and allows a new attempt', async () => {
+test('toggling AI on preserves the interrupted-launch guard until explicit retry', async () => {
   const storage = new Map([[PAUSED, '{"dtype":"q4"}']]);
   const app = launch(storage);
   app.get('ownerEnable').onchange({target: {checked: true}});
+  assert.ok(storage.has(PAUSED));
+  assert.equal(app.get('retryLocalAI').hidden, false);
+  await assert.rejects(app.ask(), /paused/);
+  assert.equal(app.workers.length, 0);
+  app.get('aiPrompt').value = 'Explain gravity';
+  app.get('retryLocalAI').events.click();
   assert.ok(!storage.has(PAUSED));
-  const pending = app.ask();
   assert.equal(app.workers.length, 1);
   app.workers[0].onmessage({data: {reply: 'Back'}});
-  assert.equal(await pending, 'Back');
+  await Promise.resolve();
+  await Promise.resolve();
+});
+test('storage failure prevents heavyweight worker creation and leaves lightweight tools usable', async () => {
+  const storage = new Map();
+  const set = storage.set.bind(storage);
+  storage.set = (key, value) => { if (key === MARKER) throw Error('Quota exceeded'); return set(key,value); };
+  const app = launch(storage);
+  await assert.rejects(app.ask(), /Cannot save the AI crash guard/);
+  assert.equal(app.workers.length, 0);
+  app.get('aiPrompt').value = 'What is five times five?';
+  await vm.runInContext('runCommand()', app.env);
+  assert.equal(app.get('response').textContent, '25');
+  assert.equal(app.workers.length, 0);
+});
+test('failed pause persistence retains the previous crash marker and in-memory pause', async () => {
+  const storage = new Map([[MARKER, '{"dtype":"q4"}']]);
+  const set = storage.set.bind(storage);
+  storage.set = (key, value) => { if (key === PAUSED) throw Error('Quota exceeded'); return set(key,value); };
+  const app = launch(storage);
+  assert.ok(storage.has(MARKER));
+  assert.ok(app.env.localAIPaused());
+  assert.equal(app.get('retryLocalAI').hidden,false);
+  await assert.rejects(app.ask(), /paused/);
+  assert.equal(app.workers.length, 0);
 });
 
 test('arithmetic and device clock work with the model disabled and paused', async () => {

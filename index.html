@@ -872,11 +872,14 @@
             try { return action === 'get' ? localStorage.getItem(key) : action === 'set' ? localStorage.setItem(key, value) : localStorage.removeItem(key); } catch { return null; }
         }
         const interruptedAI = aiStore('get', aiCrashMarkerKey);
+        // Keep an in-memory pause even if the device cannot persist the pause. Never discard
+        // the crash marker until its replacement has been read back successfully.
+        let interruptedAIPause = Boolean(interruptedAI);
         if (interruptedAI) {
             aiStore('set', aiPausedKey, interruptedAI);
-            aiStore('remove', aiCrashMarkerKey);
+            if (aiStore('get', aiPausedKey) === interruptedAI) aiStore('remove', aiCrashMarkerKey);
         }
-        function localAIPaused() { return Boolean(aiStore('get', aiPausedKey)); }
+        function localAIPaused() { return interruptedAIPause || Boolean(aiStore('get', aiPausedKey)); }
         const repairHoldMessage = 'The owner-approved low-memory repair is holding heavy local AI. Use lightweight tools or restore previous behavior in Diagnose & repair.';
         function repairPermits(capability) {
             return !window.WordRepair || window.WordRepair.permits(window.WordRepair.read(localStorage), capability);
@@ -933,6 +936,7 @@
         }
 
         const retryLocalAIButton = document.getElementById('retryLocalAI');
+        if (localAIPaused()) retryLocalAIButton.hidden = false;
         const chatRecoveryKey = 'the-word-chat-recovery-v1';
         const clearChatRecoveryButton = document.getElementById('clearChatRecovery');
         function persistChatRecovery(prompt, status) {
@@ -980,6 +984,12 @@
             }
             if (!localAIPaused()) return;
             aiStore('remove', aiPausedKey);
+            aiStore('remove', aiCrashMarkerKey);
+            if (aiStore('get', aiPausedKey) || aiStore('get', aiCrashMarkerKey)) {
+                document.getElementById('aiStatus').textContent = 'Cannot safely clear the interrupted AI state. Other local tools remain available.';
+                return;
+            }
+            interruptedAIPause = false;
             retryLocalAIButton.hidden = true;
             document.getElementById('aiStatus').textContent = 'Retrying local AI after the previous interruption…';
             void sendMessage({request: document.getElementById('aiPrompt').value});
@@ -988,8 +998,8 @@
         ownerEnable.onchange = event => {
             reportPreferenceSave();
             if (event.target.checked && localAIPaused()) {
-                aiStore('remove', aiPausedKey);
-                document.getElementById('aiStatus').textContent = 'Local AI unpaused. It will try again on your next request.';
+                retryLocalAIButton.hidden = false;
+                document.getElementById('aiStatus').textContent = 'Local AI remains paused after an interrupted launch. Use Retry local AI to deliberately retry, or continue with lightweight tools.';
             }
             if (!event.target.checked) {
                 resetInference(new Error(cancelledMessage));
@@ -1063,14 +1073,22 @@
                 clearTimeout(modelIdleTimer);
                 const dtype = selectedModelDtype();
                 if (aiWorker && aiWorkerDtype !== dtype) resetInference();
-                if (!aiWorker) {
-                    aiWorker = createInferenceWorker(dtype);
-                    aiWorkerDtype = dtype;
+                // If storage is full or restricted, running heavy inference without a durable
+                // crash marker could cause an endless restart loop. Fail closed before allocating.
+                const marker = JSON.stringify({dtype, at: Date.now()});
+                aiStore('set', aiCrashMarkerKey, marker);
+                if (aiStore('get', aiCrashMarkerKey) !== marker) {
+                    if (aiWorker) resetInference();
+                    reject(new Error('Cannot save the AI crash guard. Lightweight tools still work; local AI was not started.'));
+                    return;
                 }
                 const timeout = setTimeout(() => resetInference(new Error('Local AI timed out.')), 180000);
                 currentInference = {resolve, reject, progress, timeout};
-                aiStore('set', aiCrashMarkerKey, JSON.stringify({dtype, at: Date.now()}));
                 try {
+                    if (!aiWorker) {
+                        aiWorker = createInferenceWorker(dtype);
+                        aiWorkerDtype = dtype;
+                    }
                     aiWorker.postMessage({role, task});
                 } catch (error) {
                     resetInference(error);
