@@ -22,6 +22,9 @@ test('capabilities and launch routes reject unknown keys, prototype names, and m
   assert.equal(s.supports('open camera'),true);assert.equal(s.supports('flashlight'),false);
   assert.equal(s.supports('constructor'),false);assert.equal(s.route('constructor'),null);
   assert.equal(s.route('animation maker'),'animation');
+  assert.equal(s.route('toy universe'),'tools/prism-lab/index.html');
+  assert.equal(s.isUnwiredLaunch('open toy universe'),false);
+  assert.ok(fs.existsSync('www/tools/prism-lab/index.html'));
   assert.equal(s.isUnwiredLaunch('open hologram generator'),true);
   assert.equal(s.isUnwiredLaunch('open camera'),false);
   assert.equal(s.isUnwiredLaunch('open settings'),false);

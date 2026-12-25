@@ -1383,7 +1383,7 @@
                     'animation maker': 'tools/animation-maker.html', 'movie maker': 'tools/movie-maker.html', 'video editor': 'tools/movie-maker.html',
                     'mouth renderer': 'render/index.html', 'mouth animation': 'render/index.html',
                     'voice renderer': 'render/index.html', 'voice studio': 'tools/voice-studio/index.html', 'voice changer': 'tools/voice-studio/index.html', 'audio editor': 'tools/voice-studio/index.html', 'calculator': 'tools/calculator.html',
-                    'prism': 'tools/prism.html', 'prism visualizer': 'tools/prism.html',
+                    'prism': 'tools/prism.html', 'prism visualizer': 'tools/prism.html', 'toy universe': 'tools/prism-lab/index.html', 'prism research lab': 'tools/prism-lab/index.html',
                     'orb trials': 'orb-game.html', 'spatial tools': 'spatial-demo.html'
                 };
                 const openTool = /^(?:please )?(?:open|launch|go to|show me) (?:the )?(.+)$/.exec(toolCommand);
@@ -2277,7 +2277,7 @@
                 return;
             }
             if (/^(help|commands|what can you do)$/.test(name)) {
-                displayReply('Try “Check the difference between 10 and 7 is 9”, “Show diagnostics”, “Open Movie Maker”, “Open Voice Studio”, “Open PRISM”, “Open calculator”, “PRISM calculate 1 km + 500 m”, “Open Mouth renderer”, “Open permissions”, “Open camera”, “Flashlight on”, “Draft calendar event: Call Robert”, “Show task queue”, “Share reply”, “Resume proposal”, “Reflect on a decision”, “Should I walk or drive?”, “Record: walked to work went well”, “Remember the desk is left of the door”, “Train perspectives”, or “Propose an improvement: make task summaries shorter”.');
+                displayReply('Try “Check the difference between 10 and 7 is 9”, “Show diagnostics”, “Open Movie Maker”, “Open Voice Studio”, “Open PRISM”, “Open toy universe”, “Open calculator”, “PRISM calculate 1 km + 500 m”, “Open Mouth renderer”, “Open permissions”, “Open camera”, “Flashlight on”, “Draft calendar event: Call Robert”, “Show task queue”, “Share reply”, “Resume proposal”, “Reflect on a decision”, “Should I walk or drive?”, “Record: walked to work went well”, “Remember the desk is left of the door”, “Train perspectives”, or “Propose an improvement: make task summaries shorter”.');
                 return;
             }
             if (/^(open |show )?(settings|owner controls|permissions)$/.test(name)) {

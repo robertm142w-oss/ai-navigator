@@ -1,0 +1,210 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>PRISM Toy Universe | ASRM</title><style>
+*{box-sizing:border-box}body{font:16px/1.55 system-ui;background:#071019;color:#eef5ff;margin:0}main{max-width:850px;margin:auto;padding:18px}h1,h2{line-height:1.2}h1{font-size:clamp(28px,6vw,48px);margin:10px 0}h2{font-size:22px;color:#5de5dd}a{color:#75e5d5}section{border:1px solid #30475b;border-radius:12px;padding:16px;margin:20px 0;background:#102033}svg{width:100%;max-height:436px;background:#080f20;border-radius:12px}button{font:inherit;color:#eafaff;background:#183b4e;border:1px solid #4985a0;border-radius:8px;padding:10px 13px;margin:4px;min-height:44px;cursor:pointer}button:disabled{opacity:.5;cursor:not-allowed}button:focus-visible,a:focus-visible{outline:3px solid #ffc476}.metrics{display:flex;flex-wrap:wrap;gap:12px;margin:14px 0}.metric{padding:8px 12px;border-left:3px solid #5de5dd;background:#0b1727;flex:1 1 150px}.metric strong{display:block;font-size:18px}small,.note{color:#b8d1e3}pre{white-space:pre-wrap;overflow-wrap:anywhere}label{display:block;margin-top:12px}select{font:inherit;padding:8px;border-radius:6px;max-width:100%}
+</style></head><body><main><a id="back" href="../../index.html">Back to The Word</a><p class="note">ASRM RESEARCH LABORATORY</p><h1>PRISM Toy Universe</h1><p>Explore distinct scientific models. Rule 1: record the actual results, including failures. No claim that a graph or classical model proves emergent spacetime.</p>
+<section><h2>Stage One · Newtonian baseline</h2><p>Two bodies; velocity-Verlet integration in astronomical units, solar masses, and Julian years. Light travels as a straight tracer at the defined speed; no relativity or gravitational lensing is modeled.</p>
+<svg id="orbit" viewBox="0 0 340 340" role="img" aria-label="Sun and Earth orbit, based on the simulation state"><circle cx="170" cy="170" r="116" fill="none" stroke="#1d3c51" stroke-dasharray="3 5"/><polyline id="trail" fill="none" stroke="#54b4ee" stroke-width="2"/><circle id="sun" cx="170" cy="170" r="12" fill="#ffc476"/><circle id="earth" cx="286" cy="170" r="6" fill="#48e3c5"/><circle id="light" cx="170" cy="170" r="4" fill="#fff" visibility="hidden"/></svg>
+<div class="metrics"><div class="metric">Elapsed days<strong id="days">0</strong></div><div class="metric">Relative energy drift<strong id="drift">0</strong></div><div class="metric">Light tracer<strong id="light-info">Not launched</strong></div></div>
+<div aria-label="Orbit controls"><button id="step">Step 1/365 year</button><button id="year">Run 365 steps</button><button id="play">Play</button><button id="reset">Reset</button></div>
+<div aria-label="Light controls"><button id="launch">Launch 1 AU light tracer</button><button id="pulse">Advance 60 seconds</button><button id="export">Export simulation JSON</button></div><p id="status" role="status" class="note">Ready. All computing is local; no AI model is downloaded.</p></section><script type="module">
+/**
+ * PRISM Toy Universe — Stage One scientific baseline.
+ *
+ * Model: Newtonian N-body gravity in AU, solar masses, and Julian years.
+ * G = 4π² AU³ / (solar mass · year²). Light signals propagate at c in AU/year
+ * as straight, constant-speed tracers. Stage One intentionally does not model
+ * general relativity, gravitational lensing, expansion, or quantum effects.
+ */
+export const MODEL_ID = "newtonian-nbody-light-tracer-v1";
+export const GRAVITATIONAL_CONSTANT = 4 * Math.PI * Math.PI;
+export const SPEED_OF_LIGHT_AU_PER_YEAR = 63241.07708426628;
+export const DEFAULT_SOFTENING_AU = 1e-4;
+
+function finite(value, name) {
+  if (!Number.isFinite(value)) throw new TypeError(name + " must be a finite number");
+  return value;
+}
+
+function positive(value, name) {
+  finite(value, name);
+  if (value <= 0) throw new RangeError(name + " must be greater than zero");
+  return value;
+}
+
+function normalizeBody(body, index) {
+  if (!body || typeof body !== "object") throw new TypeError("Each body must be an object");
+  const id = String(body.id ?? "body-" + index);
+  if (!id.trim()) throw new TypeError("Body id cannot be empty");
+  const mass = positive(body.mass, "body mass");
+  const x = finite(body.x, "body x");
+  const y = finite(body.y, "body y");
+  const vx = finite(body.vx ?? 0, "body vx");
+  const vy = finite(body.vy ?? 0, "body vy");
+  return { id, name: String(body.name ?? id), mass, x, y, vx, vy };
+}
+
+export function createUniverse(options = {}) {
+  const source = Array.isArray(options.bodies) ? options.bodies : [];
+  if (source.length < 1 || source.length > 128) {
+    throw new RangeError("A universe must contain between 1 and 128 bodies");
+  }
+  const bodies = source.map(normalizeBody);
+  if (new Set(bodies.map(body => body.id)).size !== bodies.length) {
+    throw new RangeError("Body ids must be unique");
+  }
+  const softening = options.softeningAU ?? DEFAULT_SOFTENING_AU;
+  positive(softening, "softeningAU");
+  return {
+    model: MODEL_ID,
+    units: { distance: "AU", mass: "solar mass", time: "Julian year" },
+    timeYears: 0,
+    stepCount: 0,
+    softeningAU: softening,
+    bodies,
+    lightSignals: []
+  };
+}
+
+function accelerations(bodies, softeningAU) {
+  const eps2 = softeningAU * softeningAU;
+  return bodies.map((body, i) => {
+    let ax = 0, ay = 0;
+    for (let j = 0; j < bodies.length; j++) {
+      if (i === j) continue;
+      const other = bodies[j];
+      const dx = other.x - body.x;
+      const dy = other.y - body.y;
+      const r2 = dx * dx + dy * dy + eps2;
+      const invR3 = 1 / (r2 * Math.sqrt(r2));
+      const scale = GRAVITATIONAL_CONSTANT * other.mass * invR3;
+      ax += dx * scale;
+      ay += dy * scale;
+    }
+    return { ax, ay };
+  });
+}
+
+/** One velocity-Verlet (kick-drift-kick) integration step. Returns a new state. */
+export function stepUniverse(universe, dtYears) {
+  positive(dtYears, "dtYears");
+  if (!universe || universe.model !== MODEL_ID || !Array.isArray(universe.bodies)) {
+    throw new TypeError("A compatible PRISM toy-universe state is required");
+  }
+  const oldBodies = universe.bodies;
+  const a0 = accelerations(oldBodies, universe.softeningAU);
+  const half = oldBodies.map((body, i) => ({
+    ...body,
+    vx: body.vx + 0.5 * a0[i].ax * dtYears,
+    vy: body.vy + 0.5 * a0[i].ay * dtYears
+  }));
+  const drifted = half.map(body => ({
+    ...body,
+    x: body.x + body.vx * dtYears,
+    y: body.y + body.vy * dtYears
+  }));
+  const a1 = accelerations(drifted, universe.softeningAU);
+  const bodies = drifted.map((body, i) => ({
+    ...body,
+    vx: body.vx + 0.5 * a1[i].ax * dtYears,
+    vy: body.vy + 0.5 * a1[i].ay * dtYears
+  }));
+  const lightSignals = universe.lightSignals.map(signal => {
+    if (signal.arrived) return { ...signal };
+    const remaining = Math.max(0, signal.distanceRemainingAU - SPEED_OF_LIGHT_AU_PER_YEAR * dtYears);
+    const travelled = signal.distanceRemainingAU - remaining;
+    return {
+      ...signal,
+      x: signal.x + signal.directionX * travelled,
+      y: signal.y + signal.directionY * travelled,
+      distanceRemainingAU: remaining,
+      elapsedYears: signal.elapsedYears + dtYears,
+      arrived: remaining <= 1e-12
+    };
+  });
+  return {
+    ...universe,
+    timeYears: universe.timeYears + dtYears,
+    stepCount: universe.stepCount + 1,
+    bodies,
+    lightSignals
+  };
+}
+
+/** Launch a straight-line light tracer from (x,y) toward (targetX,targetY). */
+export function launchLightSignal(universe, { x, y, targetX, targetY, id } = {}) {
+  if (!universe || universe.model !== MODEL_ID) throw new TypeError("Compatible universe required");
+  [x, y, targetX, targetY].forEach((v, i) => finite(v, ["x", "y", "targetX", "targetY"][i]));
+  const dx = targetX - x, dy = targetY - y;
+  const distance = Math.hypot(dx, dy);
+  if (distance === 0) throw new RangeError("Light signal target must differ from its origin");
+  const signal = {
+    id: String(id ?? "light-" + (universe.lightSignals.length + 1)),
+    x, y,
+    directionX: dx / distance,
+    directionY: dy / distance,
+    distanceRemainingAU: distance,
+    totalDistanceAU: distance,
+    elapsedYears: 0,
+    arrived: false
+  };
+  if (universe.lightSignals.some(item => item.id === signal.id)) {
+    throw new RangeError("Light signal ids must be unique");
+  }
+  return { ...universe, lightSignals: [...universe.lightSignals, signal] };
+}
+
+export function measureUniverse(universe) {
+  if (!universe || universe.model !== MODEL_ID) throw new TypeError("Compatible universe required");
+  let kineticEnergy = 0, potentialEnergy = 0, momentumX = 0, momentumY = 0;
+  const bodies = universe.bodies;
+  for (let i = 0; i < bodies.length; i++) {
+    const a = bodies[i];
+    kineticEnergy += 0.5 * a.mass * (a.vx * a.vx + a.vy * a.vy);
+    momentumX += a.mass * a.vx;
+    momentumY += a.mass * a.vy;
+    for (let j = i + 1; j < bodies.length; j++) {
+      const b = bodies[j];
+      const distance = Math.sqrt((b.x - a.x) ** 2 + (b.y - a.y) ** 2 + universe.softeningAU ** 2);
+      potentialEnergy -= GRAVITATIONAL_CONSTANT * a.mass * b.mass / distance;
+    }
+  }
+  return {
+    timeYears: universe.timeYears,
+    stepCount: universe.stepCount,
+    kineticEnergy,
+    potentialEnergy,
+    totalEnergy: kineticEnergy + potentialEnergy,
+    momentumX,
+    momentumY,
+    bodyCount: bodies.length,
+    lightSignalCount: universe.lightSignals.length,
+    arrivedLightSignals: universe.lightSignals.filter(signal => signal.arrived).length
+  };
+}
+
+export function exportUniverse(universe) {
+  measureUniverse(universe); // Validate the state before exporting.
+  return JSON.stringify(universe, null, 2);
+}
+
+
+const $=id=>document.getElementById(id);
+const originalBodies=[{id:'sun',name:'Sun',mass:1,x:0,y:0,vx:0,vy:0},{id:'earth',name:'Earth',mass:3.003e-6,x:1,y:0,vx:0,vy:2*Math.PI}];
+const secPerYear=31557600;
+let universe, baseline, trail=[], timer=null;
+function stop(){if(timer!==null)clearInterval(timer);timer=null;$('play').textContent='Play'}
+function coords(x,y){return [170+x*116,170-y*116]}
+function reset(){stop();universe=createUniverse({bodies:originalBodies});baseline=measureUniverse(universe).totalEnergy;trail=[];draw();$('status').textContent='Reset to the same initial conditions.'}
+function position(id,x,y){const [cx,cy]=coords(x,y);$(id).setAttribute('cx',cx);$(id).setAttribute('cy',cy)}
+function draw(){const m=measureUniverse(universe);for(const b of universe.bodies)position(b.id,b.x,b.y);const e=universe.bodies.find(x=>x.id==='earth');if(!trail.length)trail.push(coords(e.x,e.y).join(','));$('trail').setAttribute('points',trail.join(' '));const l=universe.lightSignals.at(-1);$('light').setAttribute('visibility',l?'visible':'hidden');if(l)position('light',l.x,l.y);$('days').textContent=(m.timeYears*365.25).toFixed(2);$('drift').textContent=(Math.abs(m.totalEnergy-baseline)/Math.abs(baseline)).toExponential(3);$('light-info').textContent=l?(l.arrived?'Arrived':'In transit')+' · '+(l.elapsedYears*secPerYear).toFixed(1)+' s':'Not launched';}
+function advance(count,dt){try{for(let i=0;i<count;i++){universe=stepUniverse(universe,dt);const e=universe.bodies.find(b=>b.id==='earth');trail.push(coords(e.x,e.y).join(','));if(trail.length>366)trail.shift()}draw();$('status').textContent='Calculated '+count+' integration step(s).'}catch(e){stop();$('status').textContent=String(e.message||e)}}
+function save(name,text){const u=URL.createObjectURL(new Blob([text],{type:'application/json'})),a=document.createElement('a');a.href=u;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(u),1000)}
+$('step').onclick=()=>{stop();advance(1,1/365)};
+$('year').onclick=()=>{stop();advance(365,1/365)};
+$('pulse').onclick=()=>{stop();advance(60,1/secPerYear)};
+$('launch').onclick=()=>{stop();if(universe.lightSignals.some(s=>!s.arrived)){$('status').textContent='Finish the current tracer first.';return}if(universe.lightSignals.length>=16){$('status').textContent='Reset before launching more tracers.';return}universe=launchLightSignal(universe,{x:0,y:0,targetX:1,targetY:0});draw();$('status').textContent='Light tracer launched toward a fixed point 1 AU away.'};
+$('play').onclick=()=>{if(timer!==null){stop();return}$('play').textContent='Pause';timer=setInterval(()=>{if(document.hidden){stop();return}advance(1,1/365)},100)};
+$('reset').onclick=reset;
+$('export').onclick=()=>save('prism-stage-one.json',exportUniverse(universe));
+window.addEventListener('pagehide',stop);document.addEventListener('visibilitychange',()=>{if(document.hidden)stop()});
+reset();
+</script></main></body></html>
