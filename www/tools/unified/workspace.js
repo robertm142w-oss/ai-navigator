@@ -33,14 +33,27 @@ function getVoice(){
   if(!voice){
     const root=panel('voice').shadowRoot, style=document.createElement('link');style.rel='stylesheet';style.href='tools/voice-studio/src/voice-studio.css';
     const holder=document.createElement('div');root.append(style,holder);
-    voice=mountVoiceStudio(holder,{getAudioContext,onMovie:()=>open('movie'),onClip:({blob,name})=>getMovie().loadSoundtrack(blob,name)});
+    voice=mountVoiceStudio(holder,{savedClips:true,getAudioContext,onMovie:()=>open('movie'),onClip:async({blob,name})=>{if(!await getMovie().loadSoundtrack(blob,name))throw Error('Audio remains saved in Voice Studio; Movie Maker could not attach it.');}});
   }
   return voice;
 }
 function getCalculator(){
   const root=panel('calculator').shadowRoot;if(root.firstChild)return;
   root.innerHTML='<style>:host{display:block;padding:20px;color:#eef6ff;font:16px system-ui}form{display:grid;gap:12px}input,button{font:inherit;padding:14px;border:1px solid #51708e;border-radius:12px;background:#182c40;color:inherit}button{background:#006c83}output{display:block;padding:16px;overflow-wrap:anywhere}</style><h2>PRISM Calculator</h2><form><label for="expression">Expression</label><input id="expression" maxlength="256" value="1 km + 500 m" required autocomplete="off"><button>Calculate</button></form><output aria-live="polite">Enter an expression.</output>';
-  root.querySelector('form').onsubmit=async e=>{e.preventDefault();const out=root.querySelector('output');try{const p=window.Capacitor?.Plugins?.PrismMath;if(!p)throw Error('PRISM requires The Word Android APK.');const r=await callBounded('PRISM calculation',()=>p.calculate({expression:root.querySelector('input').value}));out.textContent=r.success?r.value+' '+r.unit+' ('+r.dimension+')':r.code+': '+r.message;}catch(e){out.textContent=e.message;}};
+  let pending=false;
+  root.querySelector('form').onsubmit=async e=>{
+    e.preventDefault();if(pending)return;
+    const out=root.querySelector('output'),input=root.querySelector('input'),button=root.querySelector('button'),p=window.Capacitor?.Plugins?.PrismMath;
+    const expression=input.value.trim();
+    if(typeof p?.calculate!=='function'){out.textContent='PRISM requires The Word Android APK.';return;}
+    if(!expression||expression.length>256){out.textContent='Enter an expression of 1–256 characters.';return;}
+    pending=true;input.disabled=button.disabled=true;let timedOut=false;
+    out.textContent='Calculating…';
+    const timer=setTimeout(()=>{timedOut=true;out.textContent='Calculation taking too long. Wait for it to settle before retrying.';},5000);
+    try{const r=await p.calculate({expression});out.textContent=timedOut?'The calculation finished after the time limit. Retry when ready.':r.success?r.value+' '+r.unit+' ('+r.dimension+')':r.code+': '+r.message;}
+    catch(error){out.textContent=timedOut?'The calculation finished after the time limit. Retry when ready.':error.message;}
+    finally{clearTimeout(timer);pending=false;input.disabled=button.disabled=false;}
+  };
 }
 async function open(name){
   if(switching)return false;switching=true;

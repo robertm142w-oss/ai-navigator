@@ -17,7 +17,7 @@ test('media workspace mounts real shared controller and does not navigate away',
  assert.equal(index,read('index.html'));
  assert.ok(index.includes('window.WordWorkspace.open(tool)'));
  assert.match(workspace,/mountMovieWorkspace\(panel\('movie'\)/);
- assert.match(workspace,/mountVoiceStudio\(holder,\{getAudioContext/);
+ assert.match(workspace,/mountVoiceStudio\(holder,\{savedClips:true,getAudioContext/);
  assert.match(workspace,/onClip:.*loadSoundtrack/);
  assert.match(workspace,/next==='animation'\?'movie':next/);
  assert.doesNotMatch(workspace,/<iframe|location\.assign|fetch\(/);

@@ -196,13 +196,15 @@ function coords(x,y){return [170+x*116,170-y*116]}
 function reset(){stop();universe=createUniverse({bodies:originalBodies});baseline=measureUniverse(universe).totalEnergy;trail=[];draw();$('status').textContent='Reset to the same initial conditions.'}
 function position(id,x,y){const [cx,cy]=coords(x,y);$(id).setAttribute('cx',cx);$(id).setAttribute('cy',cy)}
 function draw(){const m=measureUniverse(universe);for(const b of universe.bodies)position(b.id,b.x,b.y);const e=universe.bodies.find(x=>x.id==='earth');if(!trail.length)trail.push(coords(e.x,e.y).join(','));$('trail').setAttribute('points',trail.join(' '));const l=universe.lightSignals.at(-1);$('light').setAttribute('visibility',l?'visible':'hidden');if(l)position('light',l.x,l.y);$('days').textContent=(m.timeYears*365.25).toFixed(2);$('drift').textContent=(Math.abs(m.totalEnergy-baseline)/Math.abs(baseline)).toExponential(3);$('light-info').textContent=l?(l.arrived?'Arrived':'In transit')+' · '+(l.elapsedYears*secPerYear).toFixed(1)+' s':'Not launched';}
-function advance(count,dt){try{for(let i=0;i<count;i++){universe=stepUniverse(universe,dt);const e=universe.bodies.find(b=>b.id==='earth');trail.push(coords(e.x,e.y).join(','));if(trail.length>366)trail.shift()}draw();$('status').textContent='Calculated '+count+' integration step(s).'}catch(e){stop();$('status').textContent=String(e.message||e)}}
+function tracerInFlight(){return universe.lightSignals.some(s=>!s.arrived)}
+// Preserve integration conditions: a one-day gravity step must not be used to measure a seconds-long tracer.
+function advance(count,dt){if(dt>1/secPerYear&&tracerInFlight()){stop();$('status').textContent='Finish the light tracer with Advance 60 seconds, or Reset before advancing the orbit.';return;}try{for(let i=0;i<count;i++){universe=stepUniverse(universe,dt);const e=universe.bodies.find(b=>b.id==='earth');trail.push(coords(e.x,e.y).join(','));if(trail.length>366)trail.shift()}draw();$('status').textContent='Calculated '+count+' integration step(s).'}catch(e){stop();$('status').textContent=String(e.message||e)}}
 function save(name,text){const u=URL.createObjectURL(new Blob([text],{type:'application/json'})),a=document.createElement('a');a.href=u;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(u),1000)}
 $('step').onclick=()=>{stop();advance(1,1/365)};
 $('year').onclick=()=>{stop();advance(365,1/365)};
 $('pulse').onclick=()=>{stop();advance(60,1/secPerYear)};
 $('launch').onclick=()=>{stop();if(universe.lightSignals.some(s=>!s.arrived)){$('status').textContent='Finish the current tracer first.';return}if(universe.lightSignals.length>=16){$('status').textContent='Reset before launching more tracers.';return}universe=launchLightSignal(universe,{x:0,y:0,targetX:1,targetY:0});draw();$('status').textContent='Light tracer launched toward a fixed point 1 AU away.'};
-$('play').onclick=()=>{if(timer!==null){stop();return}$('play').textContent='Pause';timer=setInterval(()=>{if(document.hidden){stop();return}advance(1,1/365)},100)};
+$('play').onclick=()=>{if(timer!==null){stop();return}if(tracerInFlight()){advance(1,1/365);return}$('play').textContent='Pause';timer=setInterval(()=>{if(document.hidden){stop();return}advance(1,1/365)},100)};
 $('reset').onclick=reset;
 $('export').onclick=()=>save('prism-stage-one.json',exportUniverse(universe));
 window.addEventListener('pagehide',stop);document.addEventListener('visibilitychange',()=>{if(document.hidden)stop()});

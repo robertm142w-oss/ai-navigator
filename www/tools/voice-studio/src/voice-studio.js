@@ -1,10 +1,25 @@
 import {callBounded} from '../../unified/media-safety.js';
 import { VoiceEngine, VOICE_PRESETS, MAX_SECONDS } from './voice-engine.js';
-import { saveClip } from './clip-store.js';
+import { saveClip, listClips, readClip } from './clip-store.js';
+// Existing IndexedDB records stay intact. Sharing never removes a saved recording.
+export function createSavedClipLibrary({save=saveClip,list=listClips,read=readClip,share=exportClip}={}){
+  return {
+    async save(blob,name){return save(blob,name);},
+    async list(){return (await list(100));},
+    async share(id){
+      if(!id)throw Error('Select a saved recording first.');
+      const record=await read(id);
+      if(!record?.blob)throw Error('Saved recording unavailable.');
+      await share(record.blob,record.name,true);
+      return record.name;
+    }
+  };
+}
 export function mountVoiceStudio(container, options={}){
   const engine=new VoiceEngine({audioContext:options.audioContext,getAudioContext:options.getAudioContext});
   const state={preset:'natural',pitchSemitones:0,speed:1,robot:false,warmth:0,recording:false,hasAudio:false,busy:false,fileName:'asrm-voice.wav'};
   let alive=true;
+  const library=createSavedClipLibrary(options.clipLibrary);
   container.innerHTML=`<section class="vs-card" aria-label="ASRM Voice Studio">
     <header class="vs-header"><h1>Voice Studio</h1><span class="vs-badge">Offline</span></header>
     <p class="vs-note">Record or import a clip up to 60 seconds. Your audio stays on this device.</p>
@@ -18,16 +33,43 @@ export function mountVoiceStudio(container, options={}){
     <div class="vs-row"><button id="vs-export" class="vs-btn vs-accent">Export WAV</button><button id="vs-share" class="vs-btn vs-accent">Share WAV</button></div>
     <div class="vs-row"><button id="vs-movie" class="vs-btn vs-primary">Send audio to Movie Maker</button></div>
     <a href="../movie-maker.html" id="vs-movie-link">Open Movie Maker</a>
+    <section id="vs-library" hidden>
+      <h2>Saved recordings</h2>
+      <p class="vs-note" id="vs-library-note">Save multiple edited clips on this device, then share each WAV to Movie Maker. Saving does not replace earlier clips.</p>
+      <div class="vs-row"><button id="vs-save-local" class="vs-btn">Save recording</button><button id="vs-refresh-local" class="vs-btn">Refresh recordings</button></div>
+      <label>Choose a saved recording (latest 100)<select id="vs-local-list" aria-label="Saved recordings"><option value="">No clip selected</option></select></label>
+      <div class="vs-row"><button id="vs-share-local" class="vs-btn vs-accent">Share saved WAV</button></div>
+    </section>
     </section>`;
   const $=id=>container.querySelector('#'+id);
   const rec=$('vs-rec-btn'),input=$('vs-import'),status=$('vs-status'),chips=[...container.querySelectorAll('.vs-chip')];
   function setStatus(s){if(alive)status.textContent=s;}
+  if(options.savedClips){
+    $('vs-library').hidden=false;
+    if(options.onMovie)$('vs-library-note').textContent='Save multiple edited clips on this device. Open Movie Maker and select Use Voice Studio audio to choose a saved recording; saving here never replaces your soundtrack.';
+  }
+  async function refreshLibrary(selectId){
+    const entries=await callBounded('Load saved recordings',()=>library.list(),4000);
+    if(!alive)return;
+    const picker=$('vs-local-list'),previous=selectId||picker.value;
+    picker.replaceChildren();
+    const blank=document.createElement('option');blank.value='';blank.textContent='Choose a recording';picker.append(blank);
+    for(const clip of entries){
+      const opt=document.createElement('option');opt.value=clip.id;opt.textContent=clip.name+' · '+new Date(clip.created).toLocaleString();picker.append(opt);
+    }
+    if(entries.some(c=>c.id===previous))picker.value=previous;
+    update();
+  }
   function update(){
     rec.textContent=state.recording?'Stop recording':'Record voice';rec.classList.toggle('recording',state.recording);
     rec.disabled=state.busy;
     $('vs-import-btn').disabled=state.busy||state.recording;
     for(const id of ['vs-preview','vs-stop','vs-reset','vs-export','vs-share','vs-movie'])$(id).disabled=!state.hasAudio||state.busy||state.recording;
     for(const c of [...chips,$('vs-pitch'),$('vs-speed')])c.disabled=state.busy||state.recording;
+    $('vs-save-local').disabled=!state.hasAudio||state.busy||state.recording;
+    $('vs-refresh-local').disabled=state.busy||state.recording;
+    $('vs-local-list').disabled=state.busy||state.recording;
+    $('vs-share-local').disabled=!$('vs-local-list').value||state.busy||state.recording;
   }
   function applyPreset(key){
     if(!Object.hasOwn(VOICE_PRESETS,key))return;
@@ -76,12 +118,26 @@ export function mountVoiceStudio(container, options={}){
     if(options.onClip)await options.onClip({blob,name:state.fileName});
     setStatus(options.onClip?'Audio attached to your current movie timeline.':'Audio saved locally. In Movie Maker, choose Use Voice Studio audio.');
   });});
+  $('vs-save-local').addEventListener('click',()=>{void operation(async()=>{
+    setStatus('Rendering WAV for local storage…');
+    const blob=await engine.exportWav(settings());
+    const saved=await library.save(blob,state.fileName);
+    try{await refreshLibrary(saved.id);setStatus('Recording saved locally. Share it whenever you are ready.');}
+    catch(e){setStatus('Recording saved. Refresh the list to see it: '+(e.message||String(e)));}
+  });});
+  $('vs-refresh-local').addEventListener('click',()=>{void operation(async()=>{await refreshLibrary();setStatus('Recordings refreshed.');});});
+  $('vs-local-list').addEventListener('change',update);
+  $('vs-share-local').addEventListener('click',()=>{void operation(async()=>{
+    setStatus('Preparing saved WAV…');
+    const name=await library.share($('vs-local-list').value);
+    setStatus('Prepared '+name+'. Choose Movie Maker or save the WAV, then import it as a soundtrack.');
+  });});
   const leave=e=>{if(options.onMovie){e.preventDefault();if(!state.recording&&!state.busy){engine.stopPreview();options.onMovie();}else setStatus('Finish recording or export before leaving.');return;}if(state.recording||state.busy){e.preventDefault();setStatus('Finish recording or export before leaving.');}else if(state.hasAudio&&!confirm('Leave Voice Studio? Export or send any unsaved audio first.'))e.preventDefault();};
   $('vs-movie-link').addEventListener('click',leave);
   const onHidden=()=>{if(document.hidden){engine.stopPreview();if(state.recording&&!state.busy)void finishRecording();else if(engine.starting){engine.cancelRecording();setStatus('Microphone request cancelled.');}}};
   const destroy=()=>{if(!alive)return;alive=false;document.removeEventListener('visibilitychange',onHidden);globalThis.removeEventListener('pagehide',destroy);engine.dispose();};
   document.addEventListener('visibilitychange',onHidden);globalThis.addEventListener('pagehide',destroy);
-  applyPreset('natural');update();return {destroy,applyPreset,suspend:()=>{if(state.recording||state.busy)return false;engine.stopPreview();return true;},canLeave:()=>!state.busy&&!state.recording&&(!state.hasAudio||confirm('Leave Voice Studio? Export or send any unsaved audio first.'))};
+  applyPreset('natural');update();if(options.savedClips)void operation(()=>refreshLibrary());return {destroy,applyPreset,suspend:()=>{if(state.recording||state.busy)return false;engine.stopPreview();return true;},canLeave:()=>!state.busy&&!state.recording&&(!state.hasAudio||confirm('Leave Voice Studio? Export or send any unsaved audio first.'))};
 }
 function blobToBase64(blob){return new Promise((resolve,reject)=>{const reader=new FileReader();reader.onerror=()=>reject(reader.error);reader.onload=()=>resolve(String(reader.result).split(',')[1]);reader.readAsDataURL(blob);});}
 export async function exportClip(blob,name,share){

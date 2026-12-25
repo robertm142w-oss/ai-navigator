@@ -14,6 +14,16 @@ test('packaged Stage One toy universe executes the real baseline with local UI c
   $('year').onclick();assert.equal($('days').textContent,'365.25');assert.ok(Number($('drift').textContent)<.01);
   assert.ok($('trail').attributes.points.split(' ').length>=365);
   $('reset').onclick();assert.equal($('days').textContent,'0.00');
-  $('launch').onclick();for(let i=0;i<9;i++)$('pulse').onclick();assert.match($('light-info').textContent,/Arrived/);
+  $('launch').onclick();
+  // The orbit controls cannot contaminate a seconds-scale tracer measurement.
+  $('step').onclick();assert.match($('status').textContent,/Finish the light tracer/);
+  assert.equal($('days').textContent,'0.00');assert.match($('light-info').textContent,/In transit · 0.0 s/);
+  $('year').onclick();$('play').onclick();assert.equal($('days').textContent,'0.00');assert.equal($('play').textContent,'Play');
+  for(let i=0;i<9;i++)$('pulse').onclick();
+  assert.match($('light-info').textContent,/Arrived/);
+  const elapsed=Number($('light-info').textContent.match(/([\d.]+) s/)[1]);
+  // Original straight-line tracer speed is retained, using 1-second integration steps.
+  assert.ok(Math.abs(elapsed-31557600/engine.SPEED_OF_LIGHT_AU_PER_YEAR)<=1.001);
+  const before=Number($('days').textContent);$('step').onclick();assert.ok(Number($('days').textContent)>before);
  } finally {delete globalThis.document;delete globalThis.window}
 });

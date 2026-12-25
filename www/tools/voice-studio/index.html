@@ -2,7 +2,7 @@
 <nav aria-label="Voice Studio navigation"><a id="word-back" href="../../index.html">← The Word</a><a href="../movie-maker.html" id="movie-back">Movie Maker</a></nav>
 <div id="voice-studio-root"></div><script type="module">
 import {mountVoiceStudio,registerTheWordCommandListener} from './src/voice-studio.js';
-const root=document.getElementById('voice-studio-root'),studio=mountVoiceStudio(root);
+const root=document.getElementById('voice-studio-root'),studio=mountVoiceStudio(root,{savedClips:true});
 const unlisten=registerTheWordCommandListener(()=>root.scrollIntoView({behavior:'smooth'}));
 for(const id of ['word-back','movie-back'])document.getElementById(id).addEventListener('click',e=>{if(!studio.canLeave())e.preventDefault();});
 window.addEventListener('pagehide',unlisten,{once:true});
