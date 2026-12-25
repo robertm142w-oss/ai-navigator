@@ -18,6 +18,11 @@ jobs:
         with:
           node-version: 20
 
+      - name: Verify navigation lifecycle and bounded AI workers
+        run: |
+          node tests/navigation-lifecycle.cjs
+          node tests/ai-smoke.cjs
+
       - name: Create www directory and copy index.html
         run: |
           mkdir -p www
@@ -39,6 +44,23 @@ jobs:
 
       - name: Sync Capacitor to android
         run: npx cap sync android
+
+      - name: Advance installable version without changing package identity
+        run: |
+          python3 - <<'PYVERSION'
+          import os,re
+          from pathlib import Path
+          code=int(os.environ['GITHUB_RUN_NUMBER'])
+          assert 1 < code <= 2100000000
+          p=Path('android/app/build.gradle')
+          s=p.read_text()
+          assert re.search(r'applicationId\s+["\']com\.example\.ainavigator["\']',s)
+          s,n=re.subn(r'(?m)^(\s*versionCode[ \t]+)\d+([ \t]*)$',lambda m:m[1]+str(code)+m[2],s)
+          assert n==1
+          s,n=re.subn(r'(?m)^(\s*versionName[ \t]+)["\'][^"\']+["\']([ \t]*)$',lambda m:m[1]+'"0.3.2.'+str(code)+'"'+m[2],s)
+          assert n==1
+          p.write_text(s)
+          PYVERSION
 
       - name: Configure Android permissions
         run: |
@@ -170,9 +192,13 @@ jobs:
               assert marker in html, marker
           PY
           "$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)/apksigner" verify --print-certs android/app/build/outputs/apk/debug/app-debug.apk
+          "$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)/aapt" dump badging android/app/build/outputs/apk/debug/app-debug.apk | grep -F "package: name='com.example.ainavigator' versionCode='$GITHUB_RUN_NUMBER'"
+          (cd android/app/build/outputs/apk/debug && sha256sum app-debug.apk > SHA256SUMS.txt)
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
           name: app-debug
-          path: android/app/build/outputs/apk/debug/app-debug.apk
+          path: |
+            android/app/build/outputs/apk/debug/app-debug.apk
+            android/app/build/outputs/apk/debug/SHA256SUMS.txt
