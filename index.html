@@ -377,11 +377,12 @@
         <nav aria-label="The Word tools" class="word-tools" style="display:flex;gap:8px;overflow:auto;padding:10px 0;align-items:center;">
   <a href="index.html" aria-current="page">The Word</a>
   <a href="tools/movie-maker.html">Movie Maker</a>
-  <a href=\"tools/animation-maker.html\">Animation Maker</a>
+  <a href="tools/animation-maker.html">Animation Maker</a>
   <a href="tools/voice-studio/index.html">Voice Studio</a>
   <a href="render/index.html">Mouth renderer</a>
   <a href="tools/calculator.html">Calculator</a>
   <a href="tools/prism.html">PRISM</a>
+  <a href="tools/prism-lab/index.html">Toy Universe</a>
   <a href="orb-game.html">Orb Trials</a>
   <a href="spatial-demo.html">Spatial tools</a>
 </nav>
@@ -614,7 +615,8 @@
                 <button type="button" id="wake-stop" hidden>Stop listening</button>
                 <button type="button" id="stop-ai" hidden>Stop AI</button>
             </div>
-            <p class="hint" id="command-hint">Press Enter to send.</p>
+            <button type="button" id="ask-cloud" hidden aria-label="Ask ASRM cloud AI by sending this question only">Ask cloud · send question</button>
+            <p class="hint" id="command-hint">Press Enter to send locally. Ask cloud sends only this question to ASRM Workers AI; no saved memory is sent.</p>
         </section>
     </main>
     <button type="button" id="controls-icon" aria-label="Permissions and controls" aria-haspopup="dialog">
@@ -640,6 +642,7 @@
     </aside>
     <script src="src/word-safety.js"></script>
     <script src="src/word-repair.js"></script>
+    <script src="src/word-cloud.js"></script>
     <script src="src/prism-assist.js"></script>
     <script src="src/voice-face.js"></script>
     <link rel="stylesheet" href="components/mouth/the-mouth.css">
@@ -1469,6 +1472,9 @@
                     return true;
                 }
             }
+            if(options.cloud===true && !options.resume && !options.proposal){
+                return await askCloudQuestion(prompt,output,aiStatus,button);
+            }
             if (!repairPermits('heavy-local-model')) {
                 aiStatus.textContent = 'Low-memory repair active';
                 output.textContent = repairHoldMessage;
@@ -1529,6 +1535,30 @@
         restoreChatRecovery();
         const commandInput = document.getElementById('aiPrompt');
         const wordSafeCall = (label, fn, ms=15000, options={}) => window.WordSafety ? window.WordSafety.call(label,fn,ms,options) : Promise.resolve().then(fn);
+        let cloudClient;
+        function nativeCloudTransport(){
+            const cap=window.Capacitor;
+            if(cap?.isNativePlatform?.()!==true || typeof cap?.Plugins?.CapacitorHttp?.request!=='function')return null;
+            return options=>cap.Plugins.CapacitorHttp.request(options);
+        }
+        async function askCloudQuestion(prompt,output,aiStatus,button){
+            if(!onlineFunctions.checked){aiStatus.textContent='Online Functions is off. No question was sent.';return;}
+            const transport=nativeCloudTransport();
+            if(!transport||!window.WordCloud){aiStatus.textContent='Cloud reasoning unavailable on this device. No local model was started.';return;}
+            if(!cloudClient){
+                let storage;try{storage=window.sessionStorage;}catch{}
+                cloudClient=window.WordCloud.create({request:transport,storage});
+            }
+            if(cloudClient.busy()){aiStatus.textContent='Cloud request still settling. Try again after it completes.';return;}
+            const cloudButton=document.getElementById('ask-cloud');
+            output.textContent='Requesting ASRM cloud reasoning…';aiStatus.textContent='Cloud request in progress.';
+            button.disabled=true;cloudButton.disabled=true;persistChatRecovery(prompt,'working');
+            try{
+                output.textContent=await wordSafeCall('Cloud reasoning',()=>cloudClient.ask(prompt,true),45000,{onTimeout:()=>cloudClient.cancel()});
+                aiStatus.textContent='Cloud response complete.';persistChatRecovery(prompt,'complete');
+            }catch(e){output.textContent=String(e.message||'Cloud request failed.')+' Lightweight local tools are still available.';aiStatus.textContent='Cloud request ended; no local AI retry.';persistChatRecovery(prompt,'error');}
+            finally{button.disabled=false;cloudButton.disabled=false;}
+        }
         function getLocalPrismColor(input) {
             const prism = window.PrismAssist;
             const intent = prism?.parseColorRequest?.(input);
@@ -1812,7 +1842,7 @@
         syncWalkControls();
         window.addEventListener?.('pagehide', () => stopOfflineWalk(false));
 
-        stopAI.addEventListener('click', () => resetInference(new Error(cancelledMessage)));
+        stopAI.addEventListener('click', () => {cloudClient?.cancel();resetInference(new Error(cancelledMessage));});
         shareReply.addEventListener('click', async () => {
             try {
                 const payload = {title: 'The Word', text: shareText};
@@ -2103,8 +2133,8 @@
 
         let flashlightOfferExpiresAt = 0;
 
-        async function runCommand() {
-            try { return await dispatchCommand(); }
+        async function runCommand(options = {}) {
+            try { return await dispatchCommand(options); }
             catch (error) {
                 window.WordSafety?.report(error);
                 commandStatus.textContent = 'That command could not be completed. You can continue using The Word.';
@@ -2155,7 +2185,7 @@
             document.getElementById('repair-report').textContent=outcome.ok?'Previous repair policy restored. Existing AI consent and crash guard still apply.':outcome.reason;
         });
 
-        async function dispatchCommand() {
+        async function dispatchCommand(options = {}) {
             const command = commandInput.value.trim();
             if (!command) return;
             let name = command.toLowerCase().replace(/[’‘]/g, "'").replace(/[.!?]+$/, '').replace(/\s+/g, ' ');
@@ -2357,7 +2387,7 @@
                 return;
             }
             const reasoningTask = window.PatternEngine?.commandToTask?.(command);
-            if (reasoningTask) {
+            if (reasoningTask && options.cloud!==true) {
                 await runReasoning(reasoningTask);
                 return;
             }
@@ -2386,7 +2416,7 @@
             try {
                 document.body.dataset.wordState = 'working';
                 stopAI.hidden = false;
-                const usedDevice = await sendMessage({ proposal, request, resume });
+                const usedDevice = await sendMessage({ proposal, request, resume, cloud: options.cloud===true });
                 if (usedDevice || /complete\./i.test(commandStatus.textContent)) await speakReply(commandOutput.textContent);
             } catch {
                 commandStatus.textContent = 'The AI request could not be completed.';
@@ -2795,6 +2825,9 @@
         }
 
         commandButton.addEventListener('click', runCommand);
+        const askCloudButton=document.getElementById('ask-cloud');
+        askCloudButton.hidden=!nativeCloudTransport();
+        askCloudButton.addEventListener('click',()=>void runCommand({cloud:true}));
         commandInput.addEventListener('keydown', event => {
             if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) {
                 event.preventDefault();

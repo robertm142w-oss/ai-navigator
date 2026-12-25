@@ -42,6 +42,7 @@ function launch(storage, navigator = {}, plugins = {}) {
     clearTimeout() {},
   });
   new vm.Script(fs.readFileSync(__dirname + "/../src/word-repair.js","utf8")).runInContext(env);
+  new vm.Script(fs.readFileSync(__dirname + "/../src/word-cloud.js","utf8")).runInContext(env);
   script.runInContext(env);
   get('ownerEnable').checked = true;
   return {
@@ -296,4 +297,15 @@ test('owner-approved repair holds heavy inference at the actual app entry point 
   assert.equal(reopened.workers.length,1);
   reopened.workers[0].onmessage({data:{reply:'restored'}});
   assert.equal(await pending,'restored');
+});
+
+test('explicit cloud action remains usable when local AI is paused and never creates a heavyweight worker', async () => {
+ const calls=[];const app=launch(new Map([[PAUSED,'{"dtype":"q4"}']]),{}, {CapacitorHttp:{request:async req=>{calls.push(req);return {status:req.url.endsWith('/session')?201:200,url:req.url,data:req.url.endsWith('/session')?{ok:true,token:'a'.repeat(64)}:{ok:true,answer:'Cloud answer'}}}}});
+ app.env.window.Capacitor.isNativePlatform=()=>true;
+ app.get('online-functions').checked=true;
+ app.get('aiPrompt').value='Explain gravity';
+ await app.env.sendMessage({request:'Explain gravity',cloud:true});
+ assert.equal(calls.length,2);assert.equal(app.get('response').textContent,'Cloud answer');assert.equal(app.workers.length,0);
+ assert.equal(calls[1].data.remoteConsent,true);
+ assert.equal(Object.keys(calls[1].data).sort().join(','),'question,remoteConsent');
 });

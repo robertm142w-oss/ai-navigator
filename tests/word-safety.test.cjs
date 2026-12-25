@@ -52,7 +52,7 @@ test('media preflight rejects oversized PNG before decoding and limits cumulativ
 test('startup guard is packaged before feature scripts and native calls have boundaries',()=>{
   const index=fs.readFileSync('index.html','utf8');assert.equal(index,fs.readFileSync('www/index.html','utf8'));
   assert.ok(index.indexOf('src/word-safety.js')<index.indexOf('src/voice-face.js'));
-  assert.match(index,/await dispatchCommand\(\)/);assert.match(index,/WordSafety\.supports\(name\)/);
+  assert.match(index,/await dispatchCommand\(options\)/);assert.match(index,/WordSafety\.supports\(name\)/);
   assert.match(index,/wordSafeCall\('Camera'/);assert.match(index,/wordSafeCall\('Listen'/);
   const mouth=fs.readFileSync('src/the-mouth.js','utf8');assert.match(mouth,/2500000/);assert.match(mouth,/_releasedBackingStore=false; this\._resize\(\)/);
 });
