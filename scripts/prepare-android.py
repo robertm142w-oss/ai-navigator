@@ -22,6 +22,13 @@ def prepare_android(app_id: str) -> None:
         raise FileNotFoundError(f"Run Capacitor Android setup first. Missing {activity}")
 
     overlay = ROOT / "android-overlay"
+    reminders = source / "java/com/asrm/reminders"
+    reminders.mkdir(parents=True, exist_ok=True)
+    shutil.copyfile(overlay / "WordReminders.java", reminders / "WordReminders.java")
+    gradle = ROOT / "android/app/build.gradle"
+    if "androidx.work:work-runtime:" not in gradle.read_text():
+        with gradle.open("a") as out:
+            out.write("\ndependencies { implementation 'androidx.work:work-runtime:2.10.1' }\n")
     prism = source / "java/com/asrm/prism/math"
     prism.mkdir(parents=True, exist_ok=True)
     for name in ("UnitSafeCalculator.java", "PrismMathPlugin.java"):
@@ -70,6 +77,7 @@ public class MainActivity extends BridgeActivity {{
         registerPlugin(WordDevicePlugin.class);
         registerPlugin(WordSharePlugin.class);
         registerPlugin(PrismMathPlugin.class);
+        registerPlugin(com.asrm.reminders.WordReminders.class);
         super.onCreate(savedInstanceState);
         if (bridge != null) {{
             bridge.addWebViewListener(new WebViewListener() {{
@@ -132,12 +140,16 @@ public class MainActivity extends BridgeActivity {{
 
     permissions = {element.get(ANDROID_NAME) for element in root.findall("uses-permission")}
     for permission in (
-        "RECORD_AUDIO", "CAMERA", "VIBRATE", "ACCESS_COARSE_LOCATION", "ACCESS_FINE_LOCATION",
+        "RECEIVE_BOOT_COMPLETED", "POST_NOTIFICATIONS", "RECORD_AUDIO", "CAMERA", "VIBRATE", "ACCESS_COARSE_LOCATION", "ACCESS_FINE_LOCATION",
     ):
         name = f"android.permission.{permission}"
         if name not in permissions:
             ET.SubElement(root, "uses-permission", {ANDROID_NAME: name})
 
+    receiver = ET.SubElement(app, "receiver", {ANDROID_NAME:"com.asrm.reminders.WordReminders$Wake", f"{{{ANDROID_NS}}}exported":"false"})
+    events = ET.SubElement(receiver, "intent-filter")
+    for event in ("BOOT_COMPLETED", "MY_PACKAGE_REPLACED", "TIME_SET"):
+        ET.SubElement(events, "action", {ANDROID_NAME:"android.intent.action."+event})
     queries = root.find("queries")
     if queries is None:
         queries = ET.SubElement(root, "queries")

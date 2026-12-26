@@ -455,6 +455,7 @@
         <dialog class="surface" id="owner-settings" aria-labelledby="permissions-title">
             <h2 id="permissions-title">Permissions &amp; controls</h2>
             <p class="hint">Android asks for microphone, location, or camera access when you use a feature that needs it.</p>
+            <button id="rem-open" type="button">Reminders</button>
             <h3 class="settings-group">AI processing</h3>
             <button type="button" id="repair-open">Diagnose &amp; repair</button>
             <label class="check-label"><input type="checkbox" id="offline-reasoning" checked> Offline Reasoning</label>
@@ -647,6 +648,20 @@
         <p>Change what each spot does in Permissions &amp; controls (corner icon) → Customize spatial commands.</p>
         <p>Try “Hello,” “Open camera,” “Should I walk or drive?” or “Show diagnostics.” Say “Resume proposal” to continue the latest saved proposal.</p>
     </aside>
+    <button hidden id="rem-notice" type="button" style="position:fixed;top:1rem;left:5%;max-width:90%;z-index:9000;overflow-wrap:anywhere" aria-live="polite"></button>
+    <dialog class="surface" id="rem-panel" aria-labelledby="rem-title" style="color:inherit;width:min(92vw,28rem);max-height:85dvh;overflow:auto">
+        <button type="button" id="rem-close" style="float:right">Close</button>
+        <h2 id="rem-title">Reminders</h2>
+        <p class="hint" id="rem-mode"></p>
+        <form id="rem-form" style="display:grid;gap:.65rem;margin:1rem 0">
+            <label>Reminder<input required type="text" id="rem-label" maxlength="120" autocomplete="off"></label>
+            <label>Date and local time<input required type="datetime-local" id="rem-date" style="display:block;width:100%;min-height:44px"></label>
+            <label>Repeat every (days, 0 for once)<input id="rem-days" required type="number" min="0" max="3650" value="0" style="display:block;width:100%;min-height:44px"></label>
+            <button id="rem-add">Save reminder</button>
+        </form>
+        <p id="rem-status" role="status"></p><ul id="rem-items" style="overflow-wrap:anywhere;padding-left:1rem"></ul>
+    </dialog>
+    <script type="module" src="tools/reminders/reminders.mjs"></script>
     <script src="src/word-safety.js"></script>
     <script src="src/word-repair.js"></script>
     <script src="src/prism-assist.js"></script>

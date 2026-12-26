@@ -126,6 +126,21 @@
   const api = Object.freeze({
     version:'0.2.0',
     capabilities:Object.freeze(['color.pick','math.calculate','tool.open']),
+    reminderConflicts(rows,due,days){
+      const minute=t=>Math.floor(t/60000);
+      return rows.filter(r=>{
+        if(r.done)return false;
+        const gap=minute(due)-minute(r.due);
+        if(!gap)return true;
+        if(!days||!r.days){
+          const period=gap>0?r.days:days;
+          return period>0 && Math.abs(gap)%(period*1440)===0;
+        }
+        let a=days,b=r.days;
+        while(b)[a,b]=[b,a%b];
+        return gap%(a*1440)===0;
+      });
+    },
     assist,parseColorRequest,pickColor,parseToolRequest
   });
   root.PrismAssist = api;
