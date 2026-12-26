@@ -17,7 +17,7 @@
     'animation maker':'animation','movie maker':'tools/movie-maker.html','video editor':'tools/movie-maker.html',
     'mouth renderer':'render/index.html','mouth animation':'render/index.html','voice renderer':'render/index.html',
     'voice studio':'tools/voice-studio/index.html','voice changer':'tools/voice-studio/index.html','audio editor':'tools/voice-studio/index.html',
-    'calculator':'tools/calculator.html','prism':'tools/prism.html','prism visualizer':'tools/prism.html','toy universe':'tools/prism-lab/index.html','prism research lab':'tools/prism-lab/index.html','orb trials':'orb-game.html','spatial tools':'spatial-demo.html'
+    'calculator':'tools/calculator.html','prism':'tools/prism.html','prism visualizer':'tools/prism.html','openui':'tools/openui/index.html','dynamic interface':'tools/openui/index.html', 'toy universe':'tools/prism-lab/index.html','prism research lab':'tools/prism-lab/index.html','orb trials':'orb-game.html','spatial tools':'spatial-demo.html'
   });
   const known=(object,key)=>Object.prototype.hasOwnProperty.call(object,key);
   let toastTimer,toast,installed=false;

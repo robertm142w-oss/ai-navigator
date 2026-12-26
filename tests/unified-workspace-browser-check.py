@@ -33,6 +33,7 @@ with http.server.ThreadingHTTPServer(('127.0.0.1',0),functools.partial(Handler,d
         page.locator('#end').fill('1')
         page.locator('#motion').select_option('zoomIn')
         page.locator('#apply').click()
+        expect(page.get_by_text('Project saved on this device.',exact=True)).to_be_visible()
         page.get_by_role('button',name='Voice',exact=True).click()
         expect(page.get_by_role('heading',name='Voice Studio')).to_be_visible()
         f=io.BytesIO()

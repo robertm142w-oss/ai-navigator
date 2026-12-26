@@ -2,8 +2,11 @@ import {callBounded} from './media-safety.js';
 import {mountMovieWorkspace} from './movie-workspace.js';
 import {mountVoiceStudio} from '../voice-studio/src/voice-studio.js';
 
-const routes = {'tools/movie-maker.html':'movie','tools/voice-studio/index.html':'voice','tools/calculator.html':'calculator','animation':'animation'};
+const routes = {'tools/movie-maker.html':'movie','tools/voice-studio/index.html':'voice','tools/calculator.html':'calculator','tools/openui/index.html':'openui','animation':'animation'};
 let context;
+let openUIFrame=null,openUIReady=false,pendingUI=null;
+function deliverUI(){if(openUIReady&&pendingUI&&openUIFrame?.contentWindow){openUIFrame.contentWindow.postMessage({type:'asrm:openui-render',source:pendingUI},'*');pendingUI=null;}}
+window.addEventListener('message',event=>{if(openUIFrame&&event.source===openUIFrame.contentWindow&&event.data?.type==='asrm:openui-ready'){openUIReady=true;deliverUI();}});
 const getAudioContext=()=>{
   if(!context||context.state==='closed'){
     const Audio=window.AudioContext||window.webkitAudioContext;
@@ -15,7 +18,7 @@ const getAudioContext=()=>{
 const shell=document.createElement('section');
 shell.id='word-unified-workspace';shell.hidden=true;
 shell.setAttribute('aria-label','The Word workspace');
-shell.innerHTML='<nav aria-label="Workspace"><button data-view="home">← The Word</button><button data-view="movie">Movie</button><button data-view="animation">Animation</button><button data-view="voice">Voice</button><button data-view="calculator">Calculator</button></nav><div class="workspace-scroll"></div>';
+shell.innerHTML='<nav aria-label="Workspace"><button data-view="home">← The Word</button><button data-view="movie">Movie</button><button data-view="animation">Animation</button><button data-view="voice">Voice</button><button data-view="calculator">Calculator</button><button data-view="openui">OpenUI</button></nav><div class="workspace-scroll"></div>';
 const style=document.createElement('style');
 style.textContent='#word-unified-workspace[hidden]{display:none!important}#word-unified-workspace{position:fixed;inset:0;z-index:10000;background:var(--surface,#101722);color:var(--text,#eef2fb);display:flex;flex-direction:column;padding-top:env(safe-area-inset-top);padding-bottom:env(safe-area-inset-bottom);overflow:hidden}#word-unified-workspace nav{display:flex;flex:0 0 auto;gap:6px;overflow-x:auto;padding:8px;background:#151e2b}#word-unified-workspace nav button{min-width:max-content;min-height:44px;padding:8px 12px;border-radius:10px}#word-unified-workspace nav button[aria-current]{background:#276189;color:white}.workspace-scroll{flex:1;min-height:0;overflow:auto}.workspace-scroll>div[hidden]{display:none!important}';
 document.head.append(style);document.body.append(shell);
@@ -55,6 +58,21 @@ function getCalculator(){
     finally{clearTimeout(timer);pending=false;input.disabled=button.disabled=false;}
   };
 }
+function getOpenUI(){
+  const root=panel('openui').shadowRoot;
+  if(root.firstChild)return;
+  const frame=document.createElement('iframe');
+  frame.title='ASRM OpenUI tool';
+  frame.setAttribute('sandbox','allow-scripts');
+  frame.src='tools/openui/index.html';
+  frame.style.cssText='display:block;border:0;width:100%;height:calc(100dvh - 70px);min-height:300px';
+  openUIFrame=frame;openUIReady=false;root.append(frame);
+}
+function disposeOpenUI(){panels.openui?.shadowRoot.replaceChildren();openUIFrame=null;openUIReady=false;pendingUI=null;}
+async function showGeneratedUI(source){
+  try{const {validate,toOpenUI}=await import('../openui/contract.mjs');pendingUI=toOpenUI(validate(source));if(!await open('openui')||active!=='openui'){pendingUI=null;return false;}deliverUI();return true;}
+  catch{pendingUI=null;return false;}
+}
 async function open(name){
   if(switching)return false;switching=true;
   try{return await openChecked(name);}
@@ -63,10 +81,11 @@ async function open(name){
 }
 async function openChecked(name){
   const next=routes[name]||name;
-  if(!['home','movie','animation','voice','calculator'].includes(next)){window.WordSafety?.notice();return false;}
+  if(!['home','movie','animation','voice','calculator','openui'].includes(next)){window.WordSafety?.notice();return false;}
   if(active==='voice'&&next!=='voice'&&!voice.suspend())return true;
   if(['movie','animation'].includes(active)&&!['movie','animation'].includes(next)){if(!movie.canLeave()){return true;}movie.suspend();}
-  if(next==='voice')getVoice();else if(['movie','animation'].includes(next))getMovie().resume();else if(next==='calculator')getCalculator();
+  if(next==='voice')getVoice();else if(['movie','animation'].includes(next))getMovie().resume();else if(next==='calculator')getCalculator();else if(next==='openui')getOpenUI();
+  if(active==='openui'&&next!=='openui')disposeOpenUI();
   if(active==='home'&&next!=='home'){try{await callBounded('Stop microphone',()=>window.Capacitor?.Plugins?.WordVoice?.stop?.(),5000);}catch{} if(!history.state?.wordWorkspace)history.pushState({...history.state,wordWorkspace:true},'');}
   active=next;
   document.body.dataset.wordWorkspace=next==='home'?'closed':'open';
@@ -81,7 +100,7 @@ async function openChecked(name){
 }
 shell.addEventListener('click',e=>{const button=e.target.closest?.('button[data-view]');if(button)void open(button.dataset.view);});
 document.querySelector('.word-tools')?.addEventListener('click',e=>{const link=e.target.closest('a');const path=link?.getAttribute('href');if(routes[path]){e.preventDefault();void open(path);}});
-window.WordWorkspace={open,has:route=>Object.hasOwn(routes,route),getAudioContext};
+window.WordWorkspace={open,has:route=>Object.hasOwn(routes,route),getAudioContext,showGeneratedUI};
 window.ASRMVoiceStudio={getAudioContext};
 window.addEventListener('theword:command',e=>{const a=e.detail?.action;if(a==='OPEN_ANIMATION_MAKER')void open('animation');if(a==='CLOSE_ANIMATION_MAKER')void open('home');});
 window.addEventListener('popstate',()=>{if(active!=='home'){void open('home').then(()=>{if(active!=='home'&&!history.state?.wordWorkspace)history.pushState({...history.state,wordWorkspace:true},'');});}});

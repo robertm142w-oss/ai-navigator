@@ -1,0 +1,3 @@
+const test=require('node:test');const a=require('node:assert/strict');
+test('valid status and checklist roundtrip',async()=>{const m=await import('../src/contract.mjs');for(const x of Object.values(m.examples))a.deepEqual(m.validate(m.toOpenUI(m.validate(x))),m.validate(x))});
+test('deny injected tools, unknown roots, bad arguments, oversized data',async()=>{const {validate}=await import('../src/contract.mjs');for(const x of ['root = Query("secret")','root = StatusCard("a","b",101)','root = Checklist("a",[])','root = StatusCard("a","b",0)\nfoo=Mutation("x")','root = StatusCard("a","b",0);','x'.repeat(4097)])a.throws(()=>validate(x))});
