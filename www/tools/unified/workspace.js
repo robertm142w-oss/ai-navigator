@@ -4,6 +4,9 @@ import {mountVoiceStudio} from '../voice-studio/src/voice-studio.js';
 
 const routes = {'tools/movie-maker.html':'movie','tools/voice-studio/index.html':'voice','tools/calculator.html':'calculator','tools/openui/index.html':'openui','animation':'animation'};
 let context;
+let openUIFrame=null,openUIReady=false,pendingUI=null;
+function deliverUI(){if(openUIReady&&pendingUI&&openUIFrame?.contentWindow){openUIFrame.contentWindow.postMessage({type:'asrm:openui-render',source:pendingUI},'*');pendingUI=null;}}
+window.addEventListener('message',event=>{if(openUIFrame&&event.source===openUIFrame.contentWindow&&event.data?.type==='asrm:openui-ready'){openUIReady=true;deliverUI();}});
 const getAudioContext=()=>{
   if(!context||context.state==='closed'){
     const Audio=window.AudioContext||window.webkitAudioContext;
@@ -50,9 +53,13 @@ function getOpenUI(){
   frame.setAttribute('sandbox','allow-scripts');
   frame.src='tools/openui/index.html';
   frame.style.cssText='display:block;border:0;width:100%;height:calc(100dvh - 70px);min-height:300px';
-  root.append(frame);
+  openUIFrame=frame;openUIReady=false;root.append(frame);
 }
-function disposeOpenUI(){panels.openui?.shadowRoot.replaceChildren();}
+function disposeOpenUI(){panels.openui?.shadowRoot.replaceChildren();openUIFrame=null;openUIReady=false;pendingUI=null;}
+async function showGeneratedUI(source){
+  try{const {validate,toOpenUI}=await import('../openui/contract.mjs');pendingUI=toOpenUI(validate(source));if(!await open('openui')||active!=='openui'){pendingUI=null;return false;}deliverUI();return true;}
+  catch{pendingUI=null;return false;}
+}
 async function open(name){
   if(switching)return false;switching=true;
   try{return await openChecked(name);}
@@ -80,7 +87,7 @@ async function openChecked(name){
 }
 shell.addEventListener('click',e=>{const button=e.target.closest?.('button[data-view]');if(button)void open(button.dataset.view);});
 document.querySelector('.word-tools')?.addEventListener('click',e=>{const link=e.target.closest('a');const path=link?.getAttribute('href');if(routes[path]){e.preventDefault();void open(path);}});
-window.WordWorkspace={open,has:route=>Object.hasOwn(routes,route),getAudioContext};
+window.WordWorkspace={open,has:route=>Object.hasOwn(routes,route),getAudioContext,showGeneratedUI};
 window.ASRMVoiceStudio={getAudioContext};
 window.addEventListener('theword:command',e=>{const a=e.detail?.action;if(a==='OPEN_ANIMATION_MAKER')void open('animation');if(a==='CLOSE_ANIMATION_MAKER')void open('home');});
 window.addEventListener('popstate',()=>{if(active!=='home'){void open('home').then(()=>{if(active!=='home'&&!history.state?.wordWorkspace)history.pushState({...history.state,wordWorkspace:true},'');});}});

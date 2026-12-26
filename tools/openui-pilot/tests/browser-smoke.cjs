@@ -19,6 +19,7 @@ const {chromium}=require('playwright'); const http=require('node:http'), fs=requ
  await page.waitForTimeout(1600);
  assert(await page.getByText('A17 test checklist',{exact:true}).isVisible());
  console.log('Stream replay completed');
+ await page.getByRole('button',{name:'Results table',exact:true}).click();await page.getByText('PRISM assignment',{exact:true}).waitFor({timeout:6000});assert.equal(await page.getByRole('row').count(),3);await page.getByRole('button',{name:'Replay stream'}).click();await page.waitForTimeout(1800);assert.equal(await page.getByRole('row').count(),3);console.log('Dynamic results table and replay rendered');
  await page.locator('#source').fill('root = Query("secret")');await page.getByRole('button',{name:'Render',exact:true}).click();await page.getByRole('alert').waitFor();
  assert.equal(external.length,0);assert.equal(errors.length,0);assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
  console.log('Blocked query, no external requests or JS errors, fits 360px viewport');

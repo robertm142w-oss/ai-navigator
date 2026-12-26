@@ -1,0 +1,1 @@
+root = ResultTable("PRISM optimal assignment · cost 6", ["Job","Worker","Slot","Cost"], [["door_1","worker_a","morning","2"],["door_2","worker_b","morning","3"],["floor","worker_c","afternoon","1"]])

@@ -1408,12 +1408,18 @@
                     await runProposal(prompt, options.resume, output, aiStatus);
                     return;
                 }
-                output.textContent = await isolatedAsk(
-                    'You are The Word, a life navigation assistant. Be concise. Never claim that you performed external actions or executed code.',
+                const wantsUI = /^(?:visualize\s*:|(?:create|make|show|build)\s+(?:me\s+)?(?:a\s+|an\s+|the\s+)?(?:checklist|results table|status card)\b)/i.test(prompt);
+                const uiInstruction = wantsUI ? ' When the request can be represented visually, return exactly one OpenUI Lang root: root = StatusCard("title","message",50) or root = Checklist("title",["item"]) or root = ResultTable("title",["header"],[["cell"]]). Use JSON-quoted values, no markdown fences, no tools, no actions. Otherwise answer in plain text.' : '';
+                const answer = await isolatedAsk(
+                    'You are The Word, a life navigation assistant. Be concise. Never claim that you performed external actions or executed code.' + uiInstruction,
                     prompt,
                     update => { aiStatus.textContent = inferenceMessage('Assistant', update); }
                 );
+                output.textContent = answer;
                 aiStatus.textContent = 'AI response complete.';
+                if (wantsUI && typeof answer==='string' && window.WordWorkspace?.showGeneratedUI) {
+                    if (await window.WordWorkspace.showGeneratedUI(answer)) aiStatus.textContent = 'AI response complete · OpenUI generated interface.';
+                }
             } catch (error) {
                 if (error.message === cancelledMessage) {
                     aiStatus.textContent = document.getElementById('ownerEnable').checked ? 'Local AI stopped.' : 'Local AI is off.';
