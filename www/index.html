@@ -261,6 +261,13 @@
             touch-action: pan-y;
             padding: .5rem .25rem .75rem 0;
         }
+        @media (max-height: 600px) {
+            .app:has(> .word-reply-shell:not([hidden])) {
+                max-height: min(var(--reply-viewport-height, 100dvh), 94dvh);
+            }
+            .word-reply-shell:not([hidden]) { padding-block: .5rem; overflow-y: auto; }
+            .word-reply-scroll { min-height: 5rem; }
+        }
         .word-reply-scroll:has(#response:empty) { display: none; }
         .word-reply-scroll #response {
             margin: 0;

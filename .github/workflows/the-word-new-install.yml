@@ -134,7 +134,7 @@ jobs:
           grep -F "package: name='$WORD_APP_ID' versionCode='$WORD_VERSION_CODE'" "$RUNNER_TEMP/word-badging.txt"
           if grep -F application-debuggable "$RUNNER_TEMP/word-badging.txt"; then exit 1; fi
           unzip -p "$apk" assets/public/index.html | cmp - index.html
-          for file in tools/movie-maker.html tools/animation-maker.html tools/calculator.html tools/prism.html tools/prism-lab/index.html tools/unified/movie-workspace.js tools/unified/workspace.js tools/voice-studio/index.html tools/voice-studio/src/voice-studio.js tools/voice-studio/src/voice-studio.css src/prism-assist.js tools/vendor/three.min.js tools/vendor/prism-tailwind.css render/index.html; do
+          for file in tools/openui/index.html tools/openui/contract.mjs tools/openui/bundle.js tools/openui/style.css tools/openui/THIRD-PARTY-NOTICES.txt tools/movie-maker.html tools/animation-maker.html tools/calculator.html tools/prism.html tools/prism-lab/index.html tools/unified/movie-workspace.js tools/unified/workspace.js tools/voice-studio/index.html tools/voice-studio/src/voice-studio.js tools/voice-studio/src/voice-studio.css src/prism-assist.js tools/vendor/three.min.js tools/vendor/prism-tailwind.css render/index.html; do
             unzip -p "$apk" "assets/public/$file" | cmp - "www/$file"
           done
           unzip -p "$apk" assets/public/src/pattern-engine.js | cmp - src/pattern-engine.js
