@@ -382,6 +382,7 @@
   <a href="render/index.html">Mouth renderer</a>
   <a href="tools/calculator.html">Calculator</a>
   <a href="tools/prism.html">PRISM</a>
+  <a href="tools/openui/index.html">OpenUI</a>
   <a href="orb-game.html">Orb Trials</a>
   <a href="spatial-demo.html">Spatial tools</a>
 </nav>
@@ -1301,7 +1302,7 @@
                     'animation maker': 'tools/animation-maker.html', 'movie maker': 'tools/movie-maker.html', 'video editor': 'tools/movie-maker.html',
                     'mouth renderer': 'render/index.html', 'mouth animation': 'render/index.html',
                     'voice renderer': 'render/index.html', 'voice studio': 'tools/voice-studio/index.html', 'voice changer': 'tools/voice-studio/index.html', 'audio editor': 'tools/voice-studio/index.html', 'calculator': 'tools/calculator.html',
-                    'prism': 'tools/prism.html', 'prism visualizer': 'tools/prism.html',
+                    'prism': 'tools/prism.html', 'prism visualizer': 'tools/prism.html', 'openui': 'tools/openui/index.html', 'dynamic interface': 'tools/openui/index.html',
                     'orb trials': 'orb-game.html', 'spatial tools': 'spatial-demo.html'
                 };
                 const openTool = /^(?:please )?(?:open|launch|go to|show me) (?:the )?(.+)$/.exec(toolCommand);
@@ -1446,7 +1447,7 @@
                     reply:'I picked ' + color.name + ' (' + color.hex + ')' + suffix + '.'};
             }
             const tool = prism?.parseToolRequest?.(input);
-            if (tool) return {handled:true,capability:'tool.open',mode:'lightweight-local',result:tool,tool:tool.tool,reply:'Opening Movie Maker.'};
+            if (tool) return {handled:true,capability:'tool.open',mode:'lightweight-local',result:tool,tool:tool.tool,reply:tool.tool==='openui'?'Opening OpenUI.':'Opening Movie Maker.'};
             return null;
         }
         async function requestPrismAssistance(input) {

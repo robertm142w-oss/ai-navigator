@@ -62,6 +62,9 @@
        /^(?:please )?(?:open|launch|go to|show me) (?:the )?movie maker$/.test(text)){
       return {tool:'movie maker',route:'tools/movie-maker.html'};
     }
+    if(/^(?:please )?(?:open|launch|go to|show me) (?:the )?(?:openui|dynamic interface)$/.test(text)){
+      return {tool:'openui',route:'tools/openui/index.html'};
+    }
     return null;
   }
 
@@ -92,7 +95,7 @@
     const toolIntent = parseToolRequest(text);
     if(toolIntent){
       return {handled:true,caller,capability:'tool.open',mode:'lightweight-local',result:toolIntent,
-        reply:'Opening Movie Maker.'};
+        reply:toolIntent.tool==='openui'?'Opening OpenUI.':'Opening Movie Maker.'};
     }
 
     const calculation = text.match(/^prism calculate\s+(.+)$/i);
