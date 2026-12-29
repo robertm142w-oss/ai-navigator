@@ -546,7 +546,7 @@
                 <button type="button" id="wake-stop" hidden>Stop listening</button>
                 <button type="button" id="stop-ai" hidden>Stop AI</button>
             </div>
-            <p class="hint" id="command-hint">Press Enter to send.</p>
+            <a href="https://asrmglobal.com/repository/" target="_blank" rel="noopener noreferrer" style="color:var(--accent,#96e2ff)">My repository ↗</a><p class="hint" id="command-hint">Press Enter to send.</p>
         </section>
     </main>
     <button type="button" id="controls-icon" aria-label="Permissions and controls" aria-haspopup="dialog">
@@ -1126,6 +1126,20 @@
             );
         }
 
+        function workshopIntent(input){
+ const t=input.trim().toLowerCase().replace(/[.!?]+$/,'').replace(/\s+/g,' ').replace(/^(?:please |can you |help me )/,'').replace(/\b(my|the|a) /g,'')
+ for(const [pattern,id,tip] of [
+ [/^(?:open |show |show me )?(?:repository|repo|project worker|project assistant|workshop)$/,'files','Choose a file to edit, or enter a new name and save.'],
+ [/^(?:check|inspect|validate) (?:project|build|files|code)$/,'check','Choose Check files to inspect names, empty files and JSON syntax without running your code.'],
+ [/^(?:zip|package|export) (?:project|files|build|code)$/,'pack','Save your edits, then choose Make ZIP. Review the files before sharing.'],
+ [/^(?:push|commit|save) (?:project|changes|code|files)$/,'push','Check your branch and describe the edit. Save changes records it and sends it to that branch.'],
+ [/^(?:git pull|pull|pull updates|pull changes|get updates|get latest version)$/,'pull','Save your edits before choosing Get updates. If the project changed elsewhere, keep a copy of your edits first.'],
+ [/^(?:show|open|download|print) (?:builds?|artifacts?|downloads)$/,'items','Open a build in Downloads. Choose Download file or Print / Save PDF.'],
+ [/^(?:open|make|create|review) pull request$/,'propose','Choose Try an idea and save your edits, then open Review changes. Review the changed files before merging.']
+ ])if(pattern.test(t))return [id,tip]
+ return null
+}
+
         async function sendMessage(options = {}) {
             const prompt = (options.request ?? document.getElementById('aiPrompt').value).trim().slice(0, 4000);
             const output = document.getElementById('response');
@@ -1134,6 +1148,7 @@
             if (button.disabled) return;
             if (!options.resume && !prompt) { aiStatus.textContent = 'Enter a question in the AI prompt box first.'; return; }
             if (!options.resume && !options.proposal) {
+                const repoIntent=workshopIntent(prompt);if(repoIntent){output.textContent=repoIntent[1];aiStatus.textContent="Choose My repository.";return;}
                 if (isLocationQuestion(prompt)) {
                     button.disabled = true;
                     aiStatus.textContent = 'Requesting device location…';
@@ -1462,6 +1477,7 @@
         async function runCommand() {
             const command = commandInput.value.trim();
             if (!command) return;
+            const repoHelp=workshopIntent(command);if(repoHelp){displayReply(repoHelp[1]);return;}
             let name = command.toLowerCase().replace(/[’‘]/g, "'").replace(/[.!?]+$/, '').replace(/\s+/g, ' ');
             if (/^i(?:'m| am) flyin(?:g|')?$/.test(name)) {
                 displayReply('Are you traveling by plane, or do you mean something else?');
