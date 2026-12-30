@@ -24,6 +24,8 @@ jobs:
           node tests/ai-smoke.cjs
           node --test tests/pattern-engine.test.cjs tests/word-reasoning-bridge.test.cjs
       - run: node scripts/prepare-web.cjs
+      - name: Prepare pinned offline AI runtime
+        run: python3 scripts/prepare-local-ai-runtime.py
       - name: Generate isolated Android test project
         run: |
           npm init -y

@@ -15,7 +15,7 @@ test('module tabs resolve within the packaged Word web root',()=>{
   assert.ok(fs.existsSync(path.join(__dirname,'../www/tools/animation-maker.html')));
 });
 test('known commands open only explicit local module routes',async()=>{
-  const code=read('index.html').split('        function openWordTool(prompt) {')[1].split('        async function sendMessage(options = {}) {')[0];
+  const code=read('index.html').split('        function openWordTool(prompt) {')[1].split('        function localChecklistRequest(')[0].trimEnd() + '\n';
   const urls=[];
   const context={window:{Capacitor:{Plugins:{WordVoice:{stop:async()=>{}}}},location:{assign:x=>urls.push(x)}}};
   const open=vm.runInNewContext('(function openWordTool(prompt) {'+code+')',context);

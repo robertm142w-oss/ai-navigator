@@ -10,7 +10,10 @@ function loadCommands(plugins = {}, storage = new Map(), reducedMotion = false, 
     const helperEnd = html.indexOf('        function checkMarkedExamples', helperStart);
     const prefsStart = html.indexOf('        const offlineReasoning');
     const prefsEnd = html.indexOf('        });', prefsStart) + '        });'.length;
-    const source = html.slice(prefsStart, prefsEnd) + html.slice(helperStart, helperEnd) + html.slice(start, html.indexOf('</script>', start));
+    const checklistStart = html.indexOf('        function localChecklistRequest(');
+    const checklistEnd = html.indexOf('        async function sendMessage(', checklistStart);
+    assert.ok(checklistStart >= 0 && checklistEnd > checklistStart);
+    const source = html.slice(checklistStart, checklistEnd) + html.slice(prefsStart, prefsEnd) + html.slice(helperStart, helperEnd) + html.slice(start, html.indexOf('</script>', start));
     const elements = new Map();
     const requests = [];
     const requestsText = [];
@@ -437,4 +440,11 @@ test('a rejected native camera call leaves the command router usable',async()=>{
     assert.match(elements.get('response').textContent,/Camera unavailable/);
     await run('Hello');
     assert.match(elements.get('response').textContent,/Hello/);
+});
+
+test('explicit checklist via command router stays local without a renderer', async () => {
+    const {run, requests, elements} = loadCommands();
+    await run('checklist: verify; reopen');
+    assert.equal(requests.length, 0);
+    assert.equal(elements.get('response').textContent, '☐ verify\n☐ reopen');
 });

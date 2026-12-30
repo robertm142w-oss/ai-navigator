@@ -297,3 +297,67 @@ test('owner-approved repair holds heavy inference at the actual app entry point 
   reopened.workers[0].onmessage({data:{reply:'restored'}});
   assert.equal(await pending,'restored');
 });
+
+test('cached-model receipt survives reload and allows a cache-only request', async () => {
+  const storage = new Map();
+  const a = launch(storage, {onLine:true});
+  const first = a.ask();
+  a.workers[0].onmessage({data:{phase:'generating',modelReady:true}});
+  a.workers[0].onmessage({data:{reply:'ready'}});
+  await first;
+  const b = launch(storage, {onLine:false});
+  b.get('online-functions').checked = false;
+  const second = b.ask();
+  assert.equal(b.workers.length,1);
+  assert.equal(b.workers[0].posted[0].allowNetwork,false);
+  b.workers[0].onmessage({data:{reply:'cached'}});
+  assert.equal(await second,'cached');
+});
+
+test('legacy build cache is discovered locally without online permission', async () => {
+  const a = launch(new Map(), {onLine:false});
+  a.get('online-functions').checked=false;
+  a.env.window.caches={
+    has:async name=>name==='transformers-cache',
+    open:async()=>({keys:async()=>[{url:'https://huggingface.co/onnx-community/Qwen2.5-0.5B-Instruct/resolve/main/onnx/model_q4.onnx'}]})
+  };
+  const pending=a.ask();
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(a.workers.length,1);
+  assert.equal(a.workers[0].posted[0].allowNetwork,false);
+  a.workers[0].onmessage({data:{error:'cache evicted',cacheOnly:true}});
+  await assert.rejects(pending,/cache evicted/);
+  assert.equal(a.workers[0].terminated,true);
+});
+
+test('stop while native memory profile pending does not start a worker',async()=>{
+    let resolveProfile;
+    const a=launch(new Map(),{onLine:true},{WordLocalAi:{
+       deviceMemoryProfile:()=>new Promise(resolve=>{resolveProfile=resolve;})
+    }});
+    const pending=a.env.sendMessage({request:'Explain gravity'});
+    assert.equal(a.get('aiSend').disabled,true);
+    await new Promise(resolve=>setImmediate(resolve));
+    assert.equal(typeof resolveProfile,'function');
+    vm.runInContext("resetInference(new Error(cancelledMessage))",a.env);
+    resolveProfile({totalMemMb:3800,availableMemMb:2200,lowMemory:false});
+    await pending;
+    assert.equal(a.workers.length,0);
+    assert.equal(a.get('aiSend').disabled,false);
+    assert.match(a.get('response').textContent,/stopped by owner/);
+});
+
+test('explicit checklist works entirely offline without loading a worker',async()=>{
+  const a=launch(new Map(),{onLine:false});
+  a.get('ownerEnable').checked=false;
+  a.get('online-functions').checked=false;
+  let source;
+  a.env.window.WordWorkspace={showGeneratedUI:async s=>{source=s;return true;}};
+  await a.env.sendMessage({request:'Create a checklist: verify the build; check offline'});
+  const {validate}=await import('../www/tools/openui/contract.mjs');
+  assert.equal(validate(source).type,'Checklist');
+  assert.deepEqual(validate(source).args[1],['verify the build','check offline']);
+  assert.match(a.get('response').textContent,/verify the build/);
+  assert.equal(a.workers.length,0);
+  assert.match(a.get('aiStatus').textContent,/Offline checklist/);
+});

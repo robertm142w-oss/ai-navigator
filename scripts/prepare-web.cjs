@@ -9,7 +9,7 @@ for (const marker of ['id="aiPrompt"','id="teamMode"','id="clearMemory"']) {
 const target = path.join(root, 'www');
 fs.mkdirSync(target, {recursive:true});
 fs.copyFileSync(source,path.join(target,'index.html'));
-for (const page of ['orb-game.html', 'spatial-demo.html']) {
+for (const page of ['orb-game.html', 'orbit-chess.html', 'spatial-demo.html']) {
   const file = path.join(root, page);
   if (fs.existsSync(file)) fs.copyFileSync(file, path.join(target, page));
 }
@@ -18,7 +18,7 @@ fs.mkdirSync(assets, {recursive:true});
 fs.copyFileSync(path.join(root, 'assets', 'compass-emblem.webp'), path.join(assets, 'compass-emblem.webp'));
 const modules = path.join(target, 'src');
 fs.mkdirSync(modules, {recursive:true});
-for (const file of ['word-safety.js', 'word-repair.js', 'prism-assist.js', 'commander-workflow.js', 'device-pairing.js', 'lesson-sharing.js', 'voice-face.js', 'the-mouth.js', 'pattern-engine.js', 'spatial-gesture-engine.js', 'orb-stage.js', 'walk-core.js', 'walk-location.js', 'walk-ui.js']) {
+for (const file of ['asrm-account.js', 'local-ai-worker.mjs', 'local-ai-runtime.mjs', 'word-safety.js', 'word-repair.js', 'prism-assist.js', 'commander-workflow.js', 'device-pairing.js', 'lesson-sharing.js', 'voice-face.js', 'the-mouth.js', 'pattern-engine.js', 'spatial-gesture-engine.js', 'orb-stage.js', 'walk-core.js', 'walk-location.js', 'walk-ui.js']) {
   fs.copyFileSync(path.join(root, 'src', file), path.join(modules, file));
 }
 // The reasoning engine's Python source, run in the app by Pyodide (src/pattern-engine.js).

@@ -250,6 +250,33 @@ async function test() {
     await evaluate('sendMessage({request: "No consent"})');
     assert.equal(calls.length, callsBeforeConsent);
     assert.equal(active, 0);
+    owner.checked = true;
+    compact.checked = true;
+    let profile = {totalMemMb: 3800, availableMemMb: 900, lowMemory: false};
+    context.window.Capacitor = {Plugins:{WordLocalAi:{deviceMemoryProfile: async () => profile}}};
+    const beforeGate = calls.length;
+    await evaluate('sendMessage({request: "Memory pressure"})');
+    assert.equal(calls.length, beforeGate);
+    assert.equal(active, 0);
+    assert.match(get('aiStatus').textContent, /memory safety/);
+    profile = {totalMemMb:3800, availableMemMb:2200, lowMemory:false};
+    await evaluate('sendMessage({request: "Memory recovered"})');
+    assert.equal(calls.length, beforeGate + 1);
+    assert.equal(active, 1);
+    profile.availableMemMb = 800;
+    await evaluate('sendMessage({request: "Pressure returned"})');
+    assert.equal(calls.length, beforeGate + 1);
+    assert.equal(active, 0);
+    profile.availableMemMb = 2200;
+    compact.checked = false;
+    await evaluate('sendMessage({request: "Unsafe q8"})');
+    assert.equal(calls.length, beforeGate + 1);
+    compact.checked = true;
+    context.window.Capacitor.Plugins.WordLocalAi.deviceMemoryProfile = async () => {throw Error('IPC failed');};
+    await evaluate('sendMessage({request: "Profile failed"})');
+    assert.equal(calls.length, beforeGate + 1);
+    assert.equal(active, 0);
+    disable();
     console.log('PASS: model consent, shared worker, proposal flow, restart recovery, memory, idle cleanup and cancellation');
 }
 

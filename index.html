@@ -391,7 +391,7 @@
   <a href="tools/prism.html">PRISM</a>
   <a href="tools/prism-lab/index.html">Toy Universe</a>
   <a href="tools/openui/index.html">OpenUI</a>
-  <a href="orb-game.html">Orb Trials</a>
+  <a href="orb-game.html">Orb Trials</a> <a href="orbit-chess.html">Orbit Chess</a>
   <a href="spatial-demo.html">Spatial tools</a>
 </nav>
 
@@ -543,7 +543,7 @@
                     <option value="ember">Ember</option>
                 </select>
             </div>
-            <p class="hint"><a href="orb-game.html">Play Orb Trials</a> · <a href="spatial-demo.html">Spatial engine demo</a> · <a href="render/index.html">Mouth animation</a></p>
+            <p class="hint"><a href="orbit-chess.html">Orbit Chess</a> · <a href="orb-game.html">Play Orb Trials</a> · <a href="spatial-demo.html">Spatial engine demo</a> · <a href="render/index.html">Mouth animation</a></p>
             <button type="button" id="replay-intro" hidden>Replay opening animation</button>
             <h3 class="settings-group">Reset to defaults</h3>
             <p class="hint">Restores gestures, spatial commands, orb position and display settings. Saved lessons, memory and pairing are kept.</p>
@@ -678,7 +678,8 @@
     <script src="src/orb-stage.js"></script>
     <script src="src/pattern-engine.js"></script>
     <script type="module" src="tools/unified/workspace.js"></script>
-    <script>
+    <script src="src/asrm-account.js" data-app="the-word" defer></script>
+<script>
         let currentPos = null, compassHeading = null, useMetric = true, wakeLock = null;
         const arrowContainer = document.getElementById('arrow-container'), statusDiv = document.getElementById('status'), staleWarning = document.getElementById('stale-warning');
         
@@ -882,6 +883,7 @@
         // Transformers.js q4 is the 4-bit, lower-memory model; q8 uses more memory.
         function selectedModelDtype() { return compactModel.checked ? 'q4' : 'q8'; }
         let currentInference;
+        let ownerCancellationEpoch = 0;
         let modelIdleTimer;
         let modelIdleTimeoutMs = 30000;
         let proposalRun;
@@ -908,14 +910,25 @@
         function repairPermits(capability) {
             return !window.WordRepair || window.WordRepair.permits(window.WordRepair.read(localStorage), capability);
         }
+        // Bound native IPC before starting a heavy worker. A stalled profile must
+        // not freeze the chat controls or bypass the memory guard.
+        async function readDeviceMemoryProfile(nativeAi) {
+            let timer;
+            try {
+                return await Promise.race([
+                    Promise.resolve().then(() => nativeAi.deviceMemoryProfile()),
+                    new Promise((_, reject) => { timer = setTimeout(() => reject(new Error('Memory profile timed out')), 3000); })
+                ]);
+            } finally { clearTimeout(timer); }
+        }
         let adaptiveProfileLoaded = false;
         async function applyAdaptiveLocalAiProfile() {
             if (adaptiveProfileLoaded) return;
-            adaptiveProfileLoaded = true;
             const nativeAi = window.Capacitor?.Plugins?.WordLocalAi;
             if (typeof nativeAi?.deviceMemoryProfile !== 'function') return;
             try {
-                const profile = await nativeAi.deviceMemoryProfile();
+                const profile = await readDeviceMemoryProfile(nativeAi);
+                adaptiveProfileLoaded = true;
                 const totalMb = Number(profile?.totalMemMb);
                 const availableMb = Number(profile?.availableMemMb);
                 const lowMemoryDevice = profile?.lowRamDevice === true || profile?.lowMemory === true ||
@@ -938,7 +951,10 @@
         if (localAIPaused()) document.getElementById('aiStatus').textContent = aiPausedMessage;
 
         function resetInference(error) {
-            if (proposalRun && error?.message === cancelledMessage) proposalRun.cancelled = true;
+            if (error?.message === cancelledMessage) {
+                ownerCancellationEpoch++;
+                if (proposalRun) proposalRun.cancelled = true;
+            }
             clearTimeout(modelIdleTimer);
             aiWorker?.terminate();
             aiWorker = undefined;
@@ -1034,38 +1050,23 @@
         window.addEventListener('pagehide', () => resetInference(new Error(cancelledMessage)));
 
         function createInferenceWorker(dtype) {
-            const source = `
-                let model;
-                self.onmessage = async ({data}) => {
-                    try {
-                        if (!model) {
-                            const {pipeline,env} = await import('https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.7.2');
-                            env.allowLocalModels = false;
-                            env.backends.onnx.wasm.numThreads = 1;
-                            model = await pipeline('text-generation','onnx-community/Qwen2.5-0.5B-Instruct',{
-                                device:'wasm',dtype:${JSON.stringify(dtype)},
-                                progress_callback:p=>{if(p.status==='progress') self.postMessage({progress:Math.round(p.progress||0)});}
-                            });
-                        }
-                        self.postMessage({phase:'generating'});
-                        const result = await model([{role:'system',content:data.role},{role:'user',content:data.task}],{max_new_tokens:256,do_sample:false});
-                        const reply = result[0].generated_text;
-                        self.postMessage({reply:Array.isArray(reply)?String(reply[reply.length-1].content):String(reply)});
-                    } catch(e) { self.postMessage({error:String(e?.message||e)}); }
-                };
-            `;
-            const url = URL.createObjectURL(new Blob([source], {type: 'text/javascript'}));
-            let worker;
-            try {
-                worker = new Worker(url, {type: 'module'});
-            } finally {
-                URL.revokeObjectURL(url);
-            }
+            const workerUrl = new URL('src/local-ai-worker.mjs', window.location?.href || 'https://localhost/');
+            const worker = new Worker(workerUrl, {type: 'module'});
             worker.onmessage = ({data}) => {
                 if (aiWorker !== worker || !currentInference) return;
-                if (data.phase === 'generating') currentInference.progress('generating');
+                if (data.phase === 'generating') {
+                    if (data.modelReady === true) aiStore('set', modelCacheKey(dtype), 'ready');
+                    currentInference.progress('generating');
+                }
                 else if (typeof data.progress === 'number') currentInference.progress(data.progress);
-                else if (typeof data.error === 'string') resetInference(new Error(data.error));
+                else if (typeof data.error === 'string') {
+                    const error = new Error(data.error);
+                    if (data.cacheOnly === true) {
+                        error.code = 'OFFLINE_CACHE_REOPEN_FAILED';
+                        aiStore('remove', modelCacheKey(dtype));
+                    }
+                    resetInference(error);
+                }
                 else if (typeof data.reply === 'string') {
                     if (data.reply.replaceAll('\u0000', '').trim()) finishInference(null, data.reply);
                     else resetInference(new Error('The local model returned an empty reply.'));
@@ -1078,17 +1079,79 @@
         }
 
         const offlineHelp = 'Offline tools available. Try “10 - 7”, “what time is it?”, “where am I?” or a saved lesson.';
+        function networkAllowedForModel() {
+            return onlineFunctions.checked === true &&
+                (typeof navigator === 'undefined' || navigator.onLine !== false);
+        }
+        function modelCacheKey(dtype) { return 'the-word-local-model-cache-v1-' + dtype; }
         function offlineWithoutModel() {
-            return typeof navigator !== 'undefined' && navigator.onLine === false &&
-                (!aiWorker || aiWorkerDtype !== (selectedModelDtype()));
+            return !networkAllowedForModel() &&
+                (!aiWorker || aiWorkerDtype !== selectedModelDtype()) &&
+                aiStore('get', modelCacheKey(selectedModelDtype())) !== 'ready';
+        }
+        // Detect legacy Transformers caches from builds such as 231 without
+        // requesting remote files or reading the potentially huge model bytes.
+        async function discoverCachedModel(dtype) {
+            const caches = window.caches;
+            if (!caches?.has || !caches?.open) return false;
+            let timer;
+            try {
+                return await Promise.race([
+                    (async () => {
+                        if (!await caches.has('transformers-cache')) return false;
+                        const cache = await caches.open('transformers-cache');
+                        const keys = await cache.keys();
+                        const modelPrefix = 'https://huggingface.co/onnx-community/Qwen2.5-0.5B-Instruct/resolve/main/';
+                        return keys.some(key => typeof key.url === 'string' &&
+                            key.url.startsWith(modelPrefix) && key.url.includes('/onnx/') &&
+                            key.url.endsWith('_' + dtype + '.onnx'));
+                    })(),
+                    new Promise(resolve => { timer = setTimeout(() => resolve(false), 3000); })
+                ]);
+            } catch { return false; } finally { clearTimeout(timer); }
         }
 
-        function isolatedAsk(role, task, progress) {
+        // Admission is checked for every request, not just the first launch. Download
+        // completion is not model readiness: WASM initialization can allocate much more.
+        async function checkLocalAiAdmission() {
+            const nativeAi = window.Capacitor?.Plugins?.WordLocalAi;
+            if (typeof nativeAi?.deviceMemoryProfile !== 'function') return;
+            try {
+                const profile = await readDeviceMemoryProfile(nativeAi);
+                const available = Number(profile?.availableMemMb);
+                const total = Number(profile?.totalMemMb);
+                if (!Number.isFinite(available) || available <= 0 || !Number.isFinite(total) || total <= 0 ||
+                    profile.lowMemory === true || available <= 1536 ||
+                    ((profile.lowRamDevice === true || total <= 4096) && selectedModelDtype() !== 'q4')) {
+                    throw new Error('Insufficient safe memory for local AI');
+                }
+            } catch (_) {
+                if (!currentInference) resetInference();
+                const error = new Error('Local AI held for memory safety. Lightweight offline tools remain available.');
+                error.code = 'LOW_MEMORY_GATE';
+                throw error;
+            }
+        }
+
+        async function isolatedAsk(role, task, progress) {
             if (!document.getElementById('ownerEnable').checked) return Promise.reject(new Error(cancelledMessage));
             if (!repairPermits('heavy-local-model')) return Promise.reject(new Error(repairHoldMessage));
             if (localAIPaused()) return Promise.reject(new Error(aiPausedMessage));
             if (!offlineReasoning.checked) return Promise.reject(new Error('Offline Reasoning is off in Permissions & controls.'));
-            if (offlineWithoutModel() || (!onlineFunctions.checked && (!aiWorker || aiWorkerDtype !== (selectedModelDtype())))) return Promise.reject(new Error(offlineHelp));
+            const epoch = ownerCancellationEpoch;
+            const dtypeAtAdmission = selectedModelDtype();
+            let legacyCache = false;
+            if (offlineWithoutModel()) {
+                legacyCache = await discoverCachedModel(dtypeAtAdmission);
+                if (!legacyCache) throw new Error(offlineHelp);
+            }
+            // Browser/older builds without this optional native method retain the
+            // synchronous admission path; Android checks measured memory each time.
+            if (typeof window.Capacitor?.Plugins?.WordLocalAi?.deviceMemoryProfile === 'function') {
+                await checkLocalAiAdmission();
+            }
+            if (epoch !== ownerCancellationEpoch || !ownerEnable.checked || !repairPermits('heavy-local-model') || localAIPaused() || !offlineReasoning.checked) throw new Error(cancelledMessage);
+            if (dtypeAtAdmission !== selectedModelDtype() || (offlineWithoutModel() && !legacyCache)) throw new Error(offlineHelp);
             return new Promise((resolve, reject) => {
                 if (currentInference) {
                     reject(new Error('Local AI is already working.'));
@@ -1113,7 +1176,7 @@
                         aiWorker = createInferenceWorker(dtype);
                         aiWorkerDtype = dtype;
                     }
-                    aiWorker.postMessage({role, task});
+                    aiWorker.postMessage({role, task, dtype, allowNetwork:networkAllowedForModel()});
                 } catch (error) {
                     resetInference(error);
                 }
@@ -1408,7 +1471,7 @@
                     'mouth renderer': 'render/index.html', 'mouth animation': 'render/index.html',
                     'voice renderer': 'render/index.html', 'voice studio': 'tools/voice-studio/index.html', 'voice changer': 'tools/voice-studio/index.html', 'audio editor': 'tools/voice-studio/index.html', 'calculator': 'tools/calculator.html',
                     'prism': 'tools/prism.html', 'prism visualizer': 'tools/prism.html', 'openui': 'tools/openui/index.html', 'dynamic interface': 'tools/openui/index.html', 'toy universe': 'tools/prism-lab/index.html', 'prism research lab': 'tools/prism-lab/index.html',
-                    'orb trials': 'orb-game.html', 'spatial tools': 'spatial-demo.html'
+                    'chess': 'orbit-chess.html', 'orb trials': 'orb-game.html', 'spatial tools': 'spatial-demo.html'
                 };
                 const openTool = /^(?:please )?(?:open|launch|go to|show me) (?:the )?(.+)$/.exec(toolCommand);
                 const tool = openTool ? (window.WordSafety ? window.WordSafety.route(openTool[1]) : (Object.prototype.hasOwnProperty.call(toolRoutes, openTool[1]) ? toolRoutes[openTool[1]] : null)) : null;
@@ -1431,6 +1494,30 @@
             return false;
         }
 
+        // Explicit user-supplied structured content can render without loading
+        // the neural model or contacting external services.
+        function localChecklistRequest(input) {
+            const match = String(input || '').match(/^(?:visualize:\s*)?(?:(?:please )?(?:create|make|show|build) (?:me )?(?:a )?)?checklist\s*:\s*([\s\S]+)$/i);
+            if (!match) return null;
+            const items = match[1].split(/[;\n]/).map(x=>x.trim()).filter(Boolean);
+            if (!items.length || items.length > 12 || items.some(x=>x.length > 200)) {
+                return {error:'Enter 1–12 checklist items, separated by semicolons, up to 200 characters each.'};
+            }
+            return {source:'root = Checklist(' + JSON.stringify('My checklist') + ', ' + JSON.stringify(items) + ')',
+                    text:items.map(x=>'☐ '+x).join('\n')};
+        }
+        async function offerLocalChecklist(prompt, output, status) {
+            const request=localChecklistRequest(prompt);
+            if (!request) return false;
+            output.textContent=request.error || request.text;
+            status.textContent=request.error ? 'Checklist input needed' : 'Offline checklist';
+            if (!request.error && typeof window.WordWorkspace?.showGeneratedUI === 'function') {
+                try {
+                    if (await window.WordWorkspace.showGeneratedUI(request.source)) status.textContent='Offline checklist · OpenUI';
+                } catch { /* Text checklist stays available when renderer fails. */ }
+            }
+            return true;
+        }
         async function sendMessage(options = {}) {
             const prompt = (options.request ?? document.getElementById('aiPrompt').value).trim().slice(0, 4000);
             const output = document.getElementById('response');
@@ -1439,6 +1526,7 @@
             if (button.disabled) return;
             if (!options.resume && !prompt) { aiStatus.textContent = 'Enter a question in the AI prompt box first.'; return; }
             if (!options.resume && !options.proposal) {
+                if (localChecklistRequest(prompt)) { await offerLocalChecklist(prompt,output,aiStatus); return true; }
                 const opening = openWordTool(prompt);
                 if (opening) { await opening; return; }
                 if (window.WordSafety?.isUnwiredLaunch(prompt)) { output.textContent = window.WordSafety.FALLBACK; window.WordSafety.notice(); return; }
@@ -1498,24 +1586,21 @@
                 output.textContent = repairHoldMessage;
                 return;
             }
-            const hasNativeMemoryProfile = typeof window.Capacitor?.Plugins?.WordLocalAi?.deviceMemoryProfile === 'function';
-            if (hasNativeMemoryProfile) await applyAdaptiveLocalAiProfile();
-            else applyAdaptiveLocalAiProfile();
             if (!offlineReasoning.checked) { aiStatus.textContent = 'Offline Reasoning is off in Permissions & controls.'; return; }
-            if (!onlineFunctions.checked && (!aiWorker || aiWorkerDtype !== (selectedModelDtype()))) { aiStatus.textContent = 'Online Functions is off, so the model cannot download.'; return; }
             if (!document.getElementById('ownerEnable').checked) { aiStatus.textContent = 'Enable AI first to permit model downloads.'; return; }
-            if (!localAIPaused() && offlineWithoutModel()) {
-                aiStatus.textContent = 'Offline • Model unavailable';
-                output.textContent = offlineHelp;
-                return;
-            }
             output.textContent = 'Working…';
             persistChatRecovery(prompt, 'working');
             aiStatus.textContent = 'AI working…';
             button.disabled = true;
             compactModel.disabled = true;
             const startedAt = Date.now();
+            const epoch = ownerCancellationEpoch;
             try {
+                // Controls are locked before any asynchronous native profile read.
+                if (typeof window.Capacitor?.Plugins?.WordLocalAi?.deviceMemoryProfile === 'function') {
+                    await applyAdaptiveLocalAiProfile();
+                }
+                if (epoch !== ownerCancellationEpoch || !ownerEnable.checked || !offlineReasoning.checked) throw new Error(cancelledMessage);
                 if (options.resume || options.proposal || document.getElementById('teamMode')?.checked) {
                     await runProposal(prompt, options.resume, output, aiStatus);
                     persistChatRecovery(prompt, 'complete');
@@ -1542,6 +1627,12 @@
                     aiStatus.textContent = 'Local AI paused after an interrupted launch.';
                     output.textContent = 'The previous model run was interrupted. Your other local tools still work. Tap Retry local AI when you are ready; no settings toggle is needed.';
                     retryLocalAIButton.hidden = false;
+                } else if (error.code === 'LOW_MEMORY_GATE') {
+                    aiStatus.textContent = 'Local AI held for memory safety';
+                    output.textContent = offlineHelp + ' Try again when more memory is available.';
+                } else if (error.code === 'OFFLINE_CACHE_REOPEN_FAILED') {
+                    aiStatus.textContent = 'Offline AI cache could not reopen';
+                    output.textContent = offlineHelp + ' Cached model or runtime unavailable. No online download was attempted.';
                 } else if (offlineWithoutModel() || /network|failed to fetch|download|importing a module/i.test(error.message)) {
                     aiStatus.textContent = 'Model unavailable';
                     output.textContent = offlineHelp;
@@ -2190,6 +2281,7 @@
             if (!command) return;
             let name = command.toLowerCase().replace(/[’‘]/g, "'").replace(/[.!?]+$/, '').replace(/\s+/g, ' ');
             if (/^(?:repair yourself|diagnose(?: my device)?|diagnose and repair|open repair|self repair)$/.test(name)) {openRepairPanel();return;}
+            if (localChecklistRequest(command)) { await offerLocalChecklist(command,commandOutput,commandStatus); return; }
             const opening = typeof openWordTool === 'function' && openWordTool(command);
             if (opening) { await opening; return; }
             const localColor = getLocalPrismColor(command);

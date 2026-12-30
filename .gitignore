@@ -1,2 +1,5 @@
 __pycache__/
 *.pyc
+
+# Generated, integrity-checked local AI runtime
+www/tools/vendor/local-ai/
