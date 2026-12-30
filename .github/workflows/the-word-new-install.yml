@@ -21,19 +21,21 @@ jobs:
       - name: Version
         run: # Run #20 targets the requested The Word build/versionCode 142; future runs increment by one.
           echo "WORD_VERSION_CODE=$((122 + GITHUB_RUN_NUMBER))" >> "$GITHUB_ENV"
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           persist-credentials: false
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v5
         with:
+          package-manager-cache: false
           node-version: '22'
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '21'
       - name: Set up Android SDK tools
-        uses: android-actions/setup-android@v3
+        uses: android-actions/setup-android@v4
         with:
+          cmdline-tools-version: '12266719'
           packages: platform-tools platforms;android-35 build-tools;35.0.0
       - name: Run web regression tests
         run: node --test tests/*.cjs android-localai/web/*.test.cjs
@@ -78,7 +80,7 @@ jobs:
           chmod +x gradlew
           ./gradlew assembleRelease testDebugUnitTest --no-daemon
       - name: Keep the unsigned build in case signing fails
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: the-word-unsigned
           path: android/app/build/outputs/apk/release/app-release-unsigned.apk
@@ -147,7 +149,7 @@ jobs:
           unzip -p "$apk" assets/public/python/pattern_team.py | cmp - python/pattern_team.py
           if unzip -l "$apk" | grep -Ei '\.(p12|jks|keystore)$'; then exit 1; fi
           (cd out && sha256sum ./*.apk > SHA256SUMS.txt)
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         with:
           name: the-word-new-install
           path: out/

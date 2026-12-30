@@ -15,7 +15,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - run: node tests/ai-smoke.cjs
       - run: node --test tests/local-ai-crash-guard.test.cjs
       - run: node --test tests/word-reasoning-bridge.test.cjs
