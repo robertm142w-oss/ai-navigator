@@ -1,0 +1,20 @@
+.word-launch {
+  position:fixed; inset:0; z-index:20; display:grid; place-items:center;
+  pointer-events:none; background:radial-gradient(ellipse,#102544,#060913 72%);
+  animation:word-arrival 5.5s both;
+}
+.word-launch canvas { width:min(92vw,64vh,400px); height:min(92vw,64vh,400px); }
+.word-launch.burst::after {
+  content:''; position:absolute; width:min(50vw,35vh); aspect-ratio:1;
+  border:2px solid #9afaff; box-shadow:0 0 24px #16bfff,inset 0 0 24px #16bfff;
+  border-radius:50%; animation:word-pulse 655ms ease-out both;
+}
+.word-launch.compass canvas {
+  background:center / contain no-repeat url('mouth.webp');
+  animation:word-spin 2s ease-out both;
+}
+@keyframes word-arrival {0%{opacity:0} 8%,83%{opacity:1} 100%{opacity:0}}
+@keyframes word-pulse {from{transform:scale(.4);opacity:1}to{transform:scale(2.6);opacity:0}}
+@keyframes word-spin {from{transform:rotate(-300deg) scale(.15)}to{transform:none}}
+.word-launch.returning canvas { animation:word-settle 1.75s ease-in-out both; }
+@keyframes word-settle { from{transform:scale(1)} to{transform:scale(.7)} }

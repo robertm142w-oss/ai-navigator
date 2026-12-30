@@ -1,0 +1,150 @@
+name: The Word new install APK
+# A fresh install of The Word, signed with the new permanent key (secret THE_WORD_SIGNING_KEY).
+# It has its own package name, so it installs next to older versions instead of clashing with them.
+# Every later run is signed with the same key, so later APKs install over it as normal updates.
+on:
+  push:
+    branches: [main, codex/word-repair]
+  workflow_dispatch:
+
+permissions:
+  contents: write   # only to attach the APK to a private draft release
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      WORD_APP_ID: com.robertm142w.theword
+      WORD_APP_LABEL: The Word
+      EXPECTED_CERT: 2bb26a04ce6f383dde12c64bf63bae945133f13d17d46e308f9552b03d0d213c
+    steps:
+      - name: Version
+        run: echo "WORD_VERSION_CODE=$((100 + GITHUB_RUN_NUMBER))" >> "$GITHUB_ENV"
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Set up Android SDK tools
+        uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools platforms;android-35 build-tools;35.0.0
+      - name: Run web regression tests
+        run: node --test tests/*.cjs android-localai/web/*.test.cjs
+      - run: node scripts/prepare-web.cjs
+      - name: Generate Capacitor Android project
+        run: |
+          npm init -y
+          npm install --save-exact @capacitor/core@7.4.3 @capacitor/cli@7.4.3 @capacitor/android@7.4.3
+          npx cap init "$WORD_APP_LABEL" "$WORD_APP_ID" --web-dir www
+          node - <<'JS'
+          const fs = require('node:fs');
+          const path = 'capacitor.config.json';
+          const config = JSON.parse(fs.readFileSync(path, 'utf8'));
+          config.server = { ...config.server, hostname: 'localhost', androidScheme: 'https' };
+          fs.writeFileSync(path, JSON.stringify(config, null, 2));
+          JS
+          npx cap add android
+          npx cap sync android
+          python3 scripts/prepare-android.py "$WORD_APP_ID"
+          python3 scripts/prepare-android-localai.py "$WORD_APP_ID"
+          python3 - <<'PY'
+          import os
+          from pathlib import Path
+          path = Path("android/app/build.gradle")
+          content = path.read_text()
+          assert "versionCode 1" in content and 'versionName "1.0"' in content
+          path.write_text(content.replace("versionCode 1", "versionCode " + os.environ["WORD_VERSION_CODE"], 1)
+              .replace('versionName "1.0"', 'versionName "2.0"', 1))
+          PY
+      - name: Build
+        run: |
+          cd android
+          chmod +x gradlew
+          ./gradlew assembleRelease testDebugUnitTest --no-daemon
+      - name: Keep the unsigned build in case signing fails
+        uses: actions/upload-artifact@v4
+        with:
+          name: the-word-unsigned
+          path: android/app/build/outputs/apk/release/app-release-unsigned.apk
+          retention-days: 7
+      - name: Sign with the new permanent key and verify it
+        env:
+          SIGNING_KEY: ${{ secrets.THE_WORD_SIGNING_KEY }}
+        run: |
+          set -euo pipefail
+          if [ -z "${SIGNING_KEY:-}" ]; then
+            echo "::error::Add the secret THE_WORD_SIGNING_KEY (Settings → Secrets and variables → Actions) with the text from THE_WORD_SIGNING_KEY.txt."
+            exit 1
+          fi
+          umask 077
+          signer_dir=$(mktemp -d "$RUNNER_TEMP/the-word-signing.XXXXXX")
+          trap 'rm -rf "$signer_dir"' EXIT
+          # One secret holds the key file, its password and its alias (base64 of a small JSON object).
+          python3 - "$signer_dir" <<'PY'
+          import base64, json, os, sys
+          raw = "".join(os.environ["SIGNING_KEY"].split())
+          try:
+              blob = json.loads(base64.b64decode(raw, validate=True))
+              key = base64.b64decode(blob["p12"])
+              password, alias = blob["password"], blob["alias"]
+          except Exception:
+              print(f"::error::THE_WORD_SIGNING_KEY is not the text from THE_WORD_SIGNING_KEY.txt ({len(raw)} characters; it should be 1996). A cut-off paste is the usual cause.")
+              sys.exit(1)
+          out = sys.argv[1]
+          open(os.path.join(out, "release.p12"), "wb").write(key)
+          open(os.path.join(out, "pass"), "w").write(password)
+          open(os.path.join(out, "alias"), "w").write(alias)
+          PY
+          export KS_PASS="$(cat "$signer_dir/pass")"
+          bt="$ANDROID_HOME/build-tools/35.0.0"
+          apk=android/app/build/outputs/apk/release/app-release-unsigned.apk
+          "$bt/zipalign" -f -P 16 4 "$apk" "$RUNNER_TEMP/aligned.apk"
+          "$bt/apksigner" sign --ks "$signer_dir/release.p12" --ks-type PKCS12 --ks-key-alias "$(cat "$signer_dir/alias")" \
+            --ks-pass env:KS_PASS --key-pass env:KS_PASS --out "$RUNNER_TEMP/signed.apk" "$RUNNER_TEMP/aligned.apk"
+          actual=$("$bt/apksigner" verify --print-certs "$RUNNER_TEMP/signed.apk" |
+            sed -n 's/^Signer #[0-9][0-9]* certificate SHA-256 digest: //p')
+          if [[ "${actual,,}" != "$EXPECTED_CERT" ]]; then
+            echo "::error::The APK was signed with a different key than The Word's new permanent key."
+            exit 1
+          fi
+          mkdir -p out
+          mv "$RUNNER_TEMP/signed.apk" "out/the-word-2.0-${WORD_VERSION_CODE}.apk"
+      - name: Verify package contents
+        run: |
+          set -euo pipefail
+          bt="$ANDROID_HOME/build-tools/35.0.0"
+          apk="out/the-word-2.0-${WORD_VERSION_CODE}.apk"
+          "$bt/apksigner" verify -v "$apk"
+          "$bt/zipalign" -c -P 16 4 "$apk"
+          "$bt/aapt" dump badging "$apk" > "$RUNNER_TEMP/word-badging.txt"
+          grep -F "package: name='$WORD_APP_ID' versionCode='$WORD_VERSION_CODE'" "$RUNNER_TEMP/word-badging.txt"
+          if grep -F application-debuggable "$RUNNER_TEMP/word-badging.txt"; then exit 1; fi
+          unzip -p "$apk" assets/public/index.html | cmp - index.html
+          unzip -p "$apk" assets/public/src/pattern-engine.js | cmp - src/pattern-engine.js
+          unzip -p "$apk" assets/public/python/pattern_team.py | cmp - python/pattern_team.py
+          if unzip -l "$apk" | grep -Ei '\.(p12|jks|keystore)$'; then exit 1; fi
+          (cd out && sha256sum ./*.apk > SHA256SUMS.txt)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: the-word-new-install
+          path: out/
+          if-no-files-found: error
+      - name: Put the APK on a draft release for one-tap phone install
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tag="the-word-${WORD_VERSION_CODE}"
+          # Draft releases are visible only to people with write access, so the APK is not public.
+          gh release create "$tag" out/*.apk out/SHA256SUMS.txt \
+            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --draft \
+            --title "The Word ${WORD_VERSION_CODE}" \
+            --notes "Open the .apk on your phone to install or update The Word."
+          echo "### Install on your phone" >> "$GITHUB_STEP_SUMMARY"
+          echo "GitHub → Releases → **The Word ${WORD_VERSION_CODE}** (draft) → tap the .apk." >> "$GITHUB_STEP_SUMMARY"

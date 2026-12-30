@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>The Word · Spatial Gesture Engine demo</title>
+<style>
+  :root { color-scheme: dark; --muted: #9fb0a2; --mint: #8ff0b8; --panel: #101a13e6; --line: #ffffff22; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: radial-gradient(circle at 50% 30%, #1d3323, #0c140e 70%); color: #eef5ef;
+    font: 14px/1.35 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; overscroll-behavior: none; }
+  #stage { position: fixed; inset: 0; touch-action: none; }
+  #grid { position: fixed; inset: 0; pointer-events: none; display: grid; grid-template: repeat(3, 1fr) / repeat(3, 1fr); opacity: 0; transition: opacity .3s; }
+  body[data-grid] #grid { opacity: 1; }
+  #grid div { border: 1px dashed #ffffff1c; display: grid; place-items: start; padding: .4rem; color: #ffffff40; font-size: 11px; }
+  #grid div[data-on] { background: #8ff0b80d; color: var(--mint); }
+  #hud { position: fixed; left: max(.5rem, env(safe-area-inset-left)); top: max(.5rem, env(safe-area-inset-top)); z-index: 2;
+    background: var(--panel); border: 1px solid var(--line); border-radius: .8rem; padding: .5rem .7rem; font: 12px/1.45 ui-monospace, Menlo, monospace;
+    pointer-events: none; min-width: 13rem; }
+  #hud b { color: var(--mint); font-weight: 600; }
+  #log { position: fixed; left: 50%; transform: translateX(-50%); bottom: max(4.2rem, calc(env(safe-area-inset-bottom) + 3.7rem)); z-index: 2;
+    width: min(28rem, calc(100% - 1rem)); max-height: 8.5rem; overflow: hidden; display: flex; flex-direction: column-reverse; gap: .2rem; pointer-events: none; }
+  #log p { margin: 0; background: var(--panel); border: 1px solid var(--line); border-radius: .6rem; padding: .3rem .6rem; font-size: 12.5px; }
+  #log p.ok { border-color: #8ff0b866; } #log p.no { color: var(--muted); }
+  #bar { position: fixed; left: 0; right: 0; bottom: max(.5rem, env(safe-area-inset-bottom)); z-index: 3; display: flex; gap: .35rem; justify-content: center; flex-wrap: wrap; padding: 0 .5rem; }
+  #bar button { min-height: 44px; padding: .4rem .8rem; border-radius: .7rem; border: 1px solid var(--line); background: #1b2a1fdd; color: inherit; font: inherit; font-weight: 600; }
+  #help { position: fixed; right: max(.5rem, env(safe-area-inset-right)); top: max(.5rem, env(safe-area-inset-top)); z-index: 2; max-width: 15rem;
+    background: var(--panel); border: 1px solid var(--line); border-radius: .8rem; padding: .5rem .7rem; font-size: 12px; color: var(--muted); }
+  #help b { color: #eef5ef; }
+  #help[hidden] { display: none; }
+  #nogl { position: fixed; inset: 0; display: none; place-items: center; text-align: center; padding: 2rem; color: var(--muted); }
+  @media (max-width: 520px) { #help { top: calc(max(.5rem, env(safe-area-inset-top)) + 8.6rem); right: .5rem; left: .5rem; max-width: none; } }
+</style>
+</head>
+<body data-grid>
+<div id="stage" aria-label="The Word orb: interactive 3D demo"></div>
+<div id="grid" aria-hidden="true"></div>
+<div id="hud" aria-live="off"></div>
+<aside id="help">
+  <b>Hold, then drag</b> to move the orb · <b>throw</b> it through an edge<br>
+  <b>Pinch</b> to push it away · <b>spread</b> to bring it closer<br>
+  <b>Draw a circle</b> on it: clockwise or counterclockwise<br>
+  <b>Two fingers</b>: twist or drag to rotate · <b>double tap</b><br>
+  Mouse: wheel = depth · keys <b>]</b> <b>[</b> spin, <b>+</b> <b>−</b> depth
+</aside>
+<div id="log" aria-live="polite"></div>
+<div id="bar">
+  <button type="button" id="b-grid">Grid</button>
+  <button type="button" id="b-roam">Wander off</button>
+  <button type="button" id="b-home">Center</button>
+  <button type="button" id="b-help">Help</button>
+  <button type="button" id="b-reset">Reset</button>
+</div>
+<div id="nogl">WebGL is not available here, so the 3D orb cannot be shown.</div>
+<script src="src/the-mouth.js"></script>
+<script src="src/spatial-gesture-engine.js"></script>
+<script src="src/orb-stage.js"></script>
+<script>
+(function () {
+  'use strict';
+  // Demo storage is kept apart from the app's own assignments (prefix "demo:").
+  var store = { getItem: function (k) { try { return localStorage.getItem('demo:' + k); } catch (e) { return null; } },
+    setItem: function (k, v) { try { localStorage.setItem('demo:' + k, v); } catch (e) {} } };
+  var engine = SpatialGestureEngine.createEngine({ storage: store });
+  var logEl = document.getElementById('log');
+  function log(text, cls) {
+    var p = document.createElement('p'); p.textContent = text; if (cls) p.className = cls;
+    logEl.prepend(p); while (logEl.children.length > 5) logEl.lastChild.remove();
+  }
+  // In the demo nothing is really run: each function only reports that it was selected.
+  engine.functions.forEach(function (f) {
+    if (['knowledge-search', 'search', 'connected-device-controls'].indexOf(f.id) >= 0) return;   // not built in the app yet
+    engine.registerFunction(f.id, { run: function () { log('✓ ' + f.label + ' selected (demo: nothing is run)', 'ok'); } });
+  });
+  var mouth;
+  try { mouth = TheMouth.create('#stage', { preset: 'cobalt', background: 'transparent', input: 'external',
+    unit: function (w, h) { return Math.min(w * 0.8, h * 0.44, 384); } }); } catch (e) { mouth = null; }
+  if (!mouth || !mouth.gl) { document.getElementById('nogl').style.display = 'grid'; return; }
+  var reduced = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)');
+  var stage = OrbStage.create(mouth, engine, { element: document.getElementById('stage'),
+    reducedMotion: function () { return !!(reduced && reduced.matches); } });
+
+  var grid = document.getElementById('grid');
+  engine.regionIds().forEach(function (id) { var d = document.createElement('div'); d.dataset.region = id; d.textContent = engine.regionLabel(id); grid.append(d); });
+  stage.on('zone', function (e) {
+    grid.querySelectorAll('div').forEach(function (d) { if (d.dataset.region === e.zone.region.id) d.dataset.on = ''; else delete d.dataset.on; });
+    if (!e.quiet) { mouth.flash(0.35); try { navigator.vibrate && navigator.vibrate(10); } catch (x) {} }
+  });
+  stage.on('command', function (r) {
+    var where = engine.zoneLabel(r.zone || ''), g = (engine.gestures.find(function (x) { return x.id === r.gesture; }) || {}).label || r.gesture;
+    if (r.status === 'executed') { mouth.flash(0.9); return; }
+    var why = { unassigned: 'nothing assigned', unavailable: (r.label || '') + ' is not available yet', blocked: 'blocked (' + r.reason + ')',
+      disabled: 'gestures are off', 'needs-confirmation': 'tap the orb to confirm', 'needs-authorization': 'needs authorization' }[r.status] || r.status;
+    log(g + ' at ' + where + ': ' + why, 'no');
+  });
+  stage.on('tap', function () { log('Tap (in the app: speak)'); });
+  stage.on('hold', function () { log('Hold (in the app: task queue)'); });
+  stage.on('roam', function (e) { if (e.phase === 'behind') log('…behind the screen'); if (e.phase === 'in') log('…back from the ' + e.edge); });
+  stage.on('wrap', function () { log('Went through the edge and came back around'); });
+  mouth.on('swipe', function (e) { log('Swipe ' + e.direction + ' (in the app: ' + ({ up: 'controls', down: 'text box', left: 'map', right: '“Hey The Word”' }[e.direction] || e.direction) + ')'); });
+  mouth.on('earth', function () { log('Earth view · flick up again to return'); });
+  stage.on('gesture', function (g) { if (g.type === 'pinch' || g.type === 'spread') log((g.type === 'pinch' ? 'Pinch: farther' : 'Spread: closer')); });
+
+  var hud = document.getElementById('hud');
+  function fmt(n, d) { return (n >= 0 ? ' ' : '') + n.toFixed(d == null ? 2 : d); }
+  setInterval(function () {
+    var s = stage.getState(), st = engine.state, g = st.lastGesture, z = engine.zone;
+    hud.innerHTML = 'zone  <b>' + (z ? z.label : '—') + '</b><br>' +
+      'x,y   ' + Math.round(s.x) + ', ' + Math.round(s.y) + ' px  z ' + fmt(s.z) + '<br>' +
+      'rot   y' + fmt(s.rotation.yaw, 1) + ' p' + fmt(s.rotation.pitch, 1) + ' r' + fmt(s.rotation.roll, 1) + '<br>' +
+      'spin  y' + fmt(s.angularVelocity.yaw, 1) + ' p' + fmt(s.angularVelocity.pitch, 1) + ' r' + fmt(s.angularVelocity.roll, 1) + ' rad/s<br>' +
+      'mode  ' + s.mode + (s.settled ? ' (settled)' : '') + ' · ' + s.quality + '<br>' +
+      'last  ' + (g ? g.type + (g.direction ? ' ' + g.direction : '') + ' ' + Math.round(g.duration) + 'ms' + (g.velocity ? ' v' + g.velocity.toFixed(g.velocity > 10 ? 0 : 2) : '') : '—');
+  }, 120);
+
+  document.getElementById('b-grid').onclick = function () { if (document.body.hasAttribute('data-grid')) document.body.removeAttribute('data-grid'); else document.body.setAttribute('data-grid', ''); };
+  document.getElementById('b-roam').onclick = function () { if (!stage.roam()) log('Wait until the orb is resting'); };
+  document.getElementById('b-home').onclick = function () { stage.home(); };
+  document.getElementById('b-help').onclick = function () { var h = document.getElementById('help'); h.hidden = !h.hidden; };
+  document.getElementById('b-reset').onclick = function () { engine.resetToDefaults(); log('Demo assignments reset'); };
+  document.addEventListener('keydown', function (e) {
+    var a = { ']': 'spin-cw', '[': 'spin-ccw', '+': 'closer', '=': 'closer', '-': 'farther' }[e.key];
+    if (a) stage.keyboard(a, e.isTrusted);
+  });
+  window.demo = { engine: engine, stage: stage, mouth: mouth };
+  log('Draw a circle on the orb, or hold it and drag it somewhere else.');
+})();
+</script>
+</body>
+</html>
