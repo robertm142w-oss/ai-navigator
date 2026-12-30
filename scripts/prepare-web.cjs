@@ -9,4 +9,5 @@ for (const marker of ['id="aiPrompt"','id="teamMode"','id="clearMemory"']) {
 const target = path.join(root, 'www');
 fs.mkdirSync(target, {recursive:true});
 fs.copyFileSync(source,path.join(target,'index.html'));
+fs.copyFileSync(path.join(root,'radio-lab.js'),path.join(target,'radio-lab.js'));
 console.log('Prepared www/index.html for Android packaging');
