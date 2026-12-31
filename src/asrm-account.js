@@ -40,15 +40,69 @@ function say(s){status.textContent=s;}
 function show(){if(session){desc.textContent='Connected as '+session.account+'. Your browser account is separate from private local data.';start.hidden=true;logout.hidden=false;offline.textContent='Close';}else{desc.textContent='Sign in to connect '+names[app]+' to your ASRM account. Local features remain available without an internet connection.';start.hidden=false;logout.hidden=true;offline.textContent='Continue offline';}if(!dialog.open){if(dialog.showModal)dialog.showModal();else dialog.setAttribute('open','');}}
 function close(){if(dialog.close)dialog.close();else dialog.removeAttribute('open');}
 function setBusy(v){busy=v;start.disabled=v;poll.disabled=v;logout.disabled=v;}
-async function request(path,data){const r=await fetch(apiBase+path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data),credentials:'omit',cache:'no-store'});const j=await r.json().catch(()=>({}));if(!r.ok&&r.status!==202)throw Error(j.error||'Connection unavailable');return j;}
-function clearPending(){pending=null;code.hidden=true;open.hidden=true;open.removeAttribute('href');poll.hidden=true;}
-function disconnected(){session=null;accountButton.textContent='ASRM account';clearPending();start.hidden=false;logout.hidden=true;offline.textContent='Continue offline';desc.textContent='Connect '+names[app]+' to your ASRM account, or continue offline.';}
-start.onclick=async()=>{if(busy)return;setBusy(true);clearPending();say('Preparing secure connection…');try{const j=await request('start',{app});const url=new URL(j.verificationUrl);if(url.origin!=='https://asrmglobal.com'||url.pathname!='/asrm-auth/device/connect'||! /^[a-f0-9]{32}$/.test(j.code)||! /^[a-f0-9]{64}$/.test(j.secret)||url.searchParams.get('code')!==j.code)throw Error('Invalid connection response');pending={code:j.code,secret:j.secret};code.textContent='Confirmation code: '+j.code.slice(-6).toUpperCase();code.hidden=false;open.href=url.href;open.hidden=false;poll.hidden=false;say('Open the secure ASRM page in your browser. Sign in or create an account, then approve the matching code. Return here and check the connection.');}catch(e){say(e.message+' — you can continue offline.');}finally{setBusy(false);}};
-open.onclick=e=>{const plugin=globalThis.Capacitor?.Plugins?.Browser;if(plugin&&typeof plugin.open==='function'){e.preventDefault();plugin.open({url:open.href}).catch(()=>say('Use your browser to open the secure sign-in link.'));}};
-poll.onclick=async()=>{if(busy||!pending)return;setBusy(true);say('Checking approval…');try{const j=await request('poll',pending);if(j.status==='pending'){say('Not approved yet. Complete the sign-in in your browser, then try again.');return;}if(j.status!=='connected'||typeof j.account!=='string'||! /^[a-f0-9]{64}$/.test(j.token))throw Error('Invalid connection response');const verified=await request('me',{token:j.token});if(verified.account!==j.account)throw Error('Account verification failed');session={account:j.account,token:j.token,expiresAt:Date.now()+j.expiresIn*1000};clearPending();accountButton.textContent='ASRM: '+j.account;show();say('Connected securely for this app session.');}catch(e){say(e.message+'. Start a new connection if it expired.');}finally{setBusy(false);}};
-logout.onclick=async()=>{if(busy||!session)return;setBusy(true);try{await request('logout',{token:session.token});disconnected();say('Disconnected. Your local app data is unchanged.');}catch(e){disconnected();say('Local session cleared. Server session will expire automatically.');}finally{setBusy(false);}};
-offline.onclick=()=>{clearPending();close();};
-dialog.addEventListener('cancel',()=>clearPending());
-accountButton.onclick=()=>{if(session&&Date.now()>=session.expiresAt)disconnected();show();};
-show();
+let active, waiting=false;
+function reset(){
+ pending=null;waiting=false;code.hidden=open.hidden=poll.hidden=true;
+ open.removeAttribute('href');start.textContent='Sign in / Create account';
+}
+function leave(){
+ const previous=active;active=null;previous?.abort();setBusy(false);
+ reset();say('');close();
+}
+async function run(fn){
+ if(busy)return;
+ const ctrl=new AbortController();active=ctrl;setBusy(true);
+ const timeout=setTimeout(()=>ctrl.abort(),15000);
+ async function request(path,data){
+  const r=await fetch(apiBase+path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data),credentials:'omit',cache:'no-store',signal:ctrl.signal});
+  const j=await r.json();
+  if(active!==ctrl||ctrl.signal.aborted)throw Error('Cancelled');
+  if(!r.ok)throw Error(j.error||'Connection unavailable');
+  return j;
+ }
+ try{await fn(request)}
+ catch(e){if(active===ctrl)say((ctrl.signal.aborted?'Connection timed out.':e.message)+' Retry or continue offline.')}
+ finally{clearTimeout(timeout);if(active===ctrl){active=null;setBusy(false)}}
+}
+start.onclick=()=>run(async request=>{
+ reset();say('Preparing secure connection…');
+ const j=await request('start',{app});
+ const url=new URL(j.verificationUrl);
+ if(url.origin!=='https://asrmglobal.com'||url.pathname!=='/asrm-auth/device/connect'||!/^[a-f0-9]{32}$/.test(j.code)||!/^[a-f0-9]{64}$/.test(j.secret)||url.searchParams.get('code')!==j.code)throw Error('Invalid connection response');
+ pending={code:j.code,secret:j.secret};
+ code.textContent='Confirmation code: '+j.code.slice(-6).toUpperCase();
+ start.textContent='Get a new code';code.hidden=open.hidden=poll.hidden=false;
+ open.href=url.href;
+ say('Only approve your matching code. After approval, return to The Word using Android Back or Recent apps.');
+});
+function check(){
+ if(!pending||!dialog.open||busy)return;
+ waiting=false;
+ run(async request=>{
+  say('Checking approval…');
+  const j=await request('poll',pending);
+  if(j.status==='pending'){say('Waiting for browser approval. Check again after confirming your code.');return}
+  if(j.status!=='connected'||typeof j.account!=='string'||!/^[a-f0-9]{64}$/.test(j.token))throw Error('Request a new code.');
+  const verified=await request('me',{token:j.token});
+  if(verified.account!==j.account)throw Error('Account verification failed');
+  session={account:j.account,token:j.token,expiresAt:Date.now()+j.expiresIn*1000};
+  reset();accountButton.textContent='ASRM: '+j.account;show();say('Connected. Close to return to The Word.');
+ });
+}
+open.onclick=e=>{
+ if(!pending||busy){e.preventDefault();return}
+ waiting=true;say('After matching, return here. Tap Check connection if necessary.');
+};
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&waiting)check()});
+window.addEventListener('pageshow',()=>{if(waiting)check()});
+poll.onclick=check;
+function disconnect(){session=null;reset();accountButton.textContent='ASRM account'}
+logout.onclick=()=>{
+ if(busy||!session)return;
+ const token=session.token;disconnect();show();say('Disconnected locally. Ending server session…');
+ run(async request=>{await request('logout',{token});say('Disconnected. Local files are unchanged.')});
+};
+offline.onclick=leave;
+dialog.addEventListener('cancel',e=>{e.preventDefault();leave()});
+accountButton.onclick=()=>{if(session&&Date.now()>=session.expiresAt)disconnect();show()};
 })();
