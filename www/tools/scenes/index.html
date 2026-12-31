@@ -1,0 +1,26 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Scene Studio · The Word</title>
+<style>
+*{box-sizing:border-box}body{background:#09111c;color:#e9f2ff;font:16px/1.45 system-ui;margin:auto;max-width:1240px;padding:18px}
+a,small{color:#80dcec}header,section{display:flex;align-items:center;gap:10px;flex-wrap:wrap}header{justify-content:space-between}h1{font-size:26px;letter-spacing:-1px}h2{font-size:19px}
+article,aside{padding:14px;background:#111e30;border:1px solid #253952;border-radius:16px;min-width:0}main{display:grid;grid-template-columns:2fr 1fr;gap:14px;margin:14px 0}
+canvas{display:block;width:100%;background:#05090e;border-radius:9px}button,.btn,textarea,select,input{border-radius:8px;border:1px solid #385570;background:#172c44;color:inherit;padding:10px;font:inherit;max-width:100%}button,.btn,select{cursor:pointer}button:hover,.btn:hover{border-color:#94dbef}#play,.primary{background:#94e4ee;color:#061922;font-weight:650}#seek,textarea,select{width:100%}#seek{accent-color:#94e4ee;padding:0}textarea{font:14px/1.55 monospace;height:260px}#status{color:#ffcd93}button:disabled{opacity:.5}summary{cursor:pointer}#sec{width:92px}p{margin:8px 0}fieldset{border:none;padding:0;margin:0;min-width:0}
+@media(max-width:740px){main{grid-template-columns:1fr}body{padding:10px}textarea{height:155px}}
+</style>
+<header><a href="../../index.html">← The Word</a><h1>Scene Studio</h1><small>LOCAL · 16:9</small></header>
+<fieldset id="files"><section><label class="btn primary">Open project<input hidden type="file" id="open"></label>
+<label class="btn">Script + pictures<input hidden type="file" multiple id="raw"></label><button id="save">Save project</button></section></fieldset>
+<main><article><canvas width="960" height="540" id="stage"></canvas>
+<input type="range" id="seek" aria-label="Playhead" min="0" max="1" step=".01" value="0">
+<section><button id="play">Play</button><button id="prev">Previous</button><button id="next">Next</button><output id="clock"></output></section>
+<p id="status" role="status">Open a scene project or select a Fountain script and numbered pictures together.</p>
+<section><button id="one">Export scene</button><button id="all">Export cut</button><button id="stop" disabled>Stop</button><label><input type="checkbox" checked id="subs"> Subtitles</label></section>
+<p><small>Keep this screen open for real-time export. Large cuts may need a desktop. On phones export individual scenes.</small></p>
+<div id="result"></div></article>
+<aside><fieldset id="edit"><select id="list" aria-label="Scene"></select><h2 id="title">Direction</h2>
+<section><label>Seconds <input type="number" id="sec" min=".25" max="3600" step=".01"></label>
+<label>Visual <select id="fx"><option value="board">Storyboard</option><option value="lights">3D · Two halves</option><option value="join">3D · The meeting</option></select></label></section>
+<p><label class="btn">Replace picture<input id="replace" type="file" hidden accept="image/png,image/jpeg,image/webp"></label></p>
+<label>Script and direction<textarea id="script"></textarea></label>
+<small>Script edits are production notes. Recorded voices and subtitle timing stay fixed.</small></fieldset></aside></main>
+<details><summary>Import guide and credits</summary><p>Choose one .json project. For a new film select a .fountain or .txt script with INT. or EXT. headings and one JPEG, PNG or WebP per scene in numeric order. Optional MP3 or M4A soundtrack. Pictures are held as storyboard frames. The two light scenes are rendered live in 3D.</p><a href="license.md">Babylon.js license</a> · <a href="NOTICE.md">Credits</a></details>
+<script src="babylon.js"></script><script src="studio.js"></script></html>
